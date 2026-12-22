@@ -1,22 +1,30 @@
-# HLD (High-Level Design)
+# HLD — Next.js Post Explorer
 
-## 1. Architecture Overview
-A client-side Single Page Application (SPA) built with React. All logic, state, validation, and rendering happen directly in the browser.
-[ User ]
-│
-▼
-[ App (Root Component) ]
-├── [ Header ]
-├── [ Main Container (Responsive Layout) ]
-│      ├── [ Form Component ] ──► Controlled Inputs + Validation
-│      └── [ StatusMessage ]  ──► Loading / Error / Success UI
-└── [ Footer ]
-## 2. Data & Execution Flow
-1. **Mount:** `App` renders → `useEffect` triggers an `async/await` Promise to load initial data.
-2. **Loading State:** UI shows a loading indicator until the Promise resolves.
-3. **User Input:** Typing triggers `onChange` → updates `useState` (Controlled Input).
-4. **Validation & Submit:** On submit, validation runs. If valid, an `async` submit handler runs inside the JavaScript Event Loop.
-5. **UI Update:** State updates to show either Success or Error UI.
+*A bird's-eye view of the Next.js frontend architecture and data flow.*
 
-## 3. Deployment
-- Code pushed to GitHub → deployed as a static frontend build on **Vercel**.
+---
+
+## 1. System Architecture
+```text
+[ User Browser ]
+       │
+       ▼
+[ Next.js Frontend App (Deployed on Vercel) ]
+       │
+       ├── Client-Side Routing (next/link, useRouter)
+       │     ├── /            ──► Home Page (Fetches & lists posts)
+       │     ├── /posts/[id]  ──► Single Post Detail Page
+       │     └── /create      ──► Controlled Form + Validation
+       │
+       └── Async API Layer (fetch + async/await + Promises)
+             └──► Public REST API (jsonplaceholder.typicode.com)
+```
+
+## 2. User & Data Flow
+1. **Browse Posts (`/`):** User opens the app → Next.js fetches posts asynchronously from the public API using `fetch` + `async/await`.
+2. **Client-Side Navigation (`/posts/[id]`):** User clicks any post → Next.js `<Link>` switches views instantly in the browser without a full page reload.
+3. **Create Post (`/create`):** User fills out controlled inputs → clicks Submit → client-side validation runs → if valid, an `async` `POST` request is sent via `fetch`.
+4. **Redirect:** After successful submission, `useRouter().push('/')` navigates back to the Home page.
+
+## 3. Deployment Architecture
+* Code is pushed to GitHub → **Vercel** automatically runs `next build` and deploys the live frontend application.
