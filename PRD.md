@@ -21,4 +21,4 @@ To build a clean, responsive, and reliable React application that demonstrates c
 ## 4. Non-Functional Requirements
 * **Performance:** Fast initial load and smooth re-renders without unnecessary effects.
 * **Reliability:** No console errors or unhandled Promise rejections.
-* **Code Quality:** Modular, readable, and easy to explain during viva.
+* **Code Quality:** Modular, readable, and easy to explain during viva...

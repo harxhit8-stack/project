@@ -40,4 +40,4 @@ src/
 2. User submits → `e.preventDefault()` stops page reload.
 3. `validateForm(formData)` checks rules (empty fields, email format, etc.).
 4. If errors exist → `setErrors(newErrors)` displays inline messages.
-5. If valid → submits data and resets `formData`.
+5. If valid → submits data and resets `formData`...
