@@ -22,4 +22,4 @@
 * **Component Composition:** UI is split into small, reusable components that pass data down via `props`.
 * **Unidirectional Data Flow:** State lives in the parent/relevant component and flows downward; user actions trigger state updates upward.
 * **Responsive First:** Layouts use CSS Flexbox/Grid and media queries so they work on any screen size.
-* **Automated Deployment:** Pushing code to GitHub triggers an automatic build (`npm run build`) and live deployment.
+* **Automated Deployment:** Pushing code to GitHub triggers an automatic build (`npm run build`) and live deployment..
