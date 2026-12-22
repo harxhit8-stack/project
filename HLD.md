@@ -1,25 +1,22 @@
-# HLD — High-Level Design
+# HLD (High-Level Design)
 
-*A bird's-eye view of how the frontend system works.*
+## 1. Architecture Overview
+A client-side Single Page Application (SPA) built with React. All logic, state, validation, and rendering happen directly in the browser.
+[ User ]
+│
+▼
+[ App (Root Component) ]
+├── [ Header ]
+├── [ Main Container (Responsive Layout) ]
+│      ├── [ Form Component ] ──► Controlled Inputs + Validation
+│      └── [ StatusMessage ]  ──► Loading / Error / Success UI
+└── [ Footer ]
+## 2. Data & Execution Flow
+1. **Mount:** `App` renders → `useEffect` triggers an `async/await` Promise to load initial data.
+2. **Loading State:** UI shows a loading indicator until the Promise resolves.
+3. **User Input:** Typing triggers `onChange` → updates `useState` (Controlled Input).
+4. **Validation & Submit:** On submit, validation runs. If valid, an `async` submit handler runs inside the JavaScript Event Loop.
+5. **UI Update:** State updates to show either Success or Error UI.
 
-## 1. System Architecture
-```
-[ User Browser (Desktop / Mobile) ]
-                │
-                ▼
-     [ Deployed React SPA ]   (Vercel / Netlify)
-                │
-     ┌──────────┴──────────┐
-     ▼                     ▼
-[ UI Layer ]         [ Async / Logic Layer ]
-• Header             • useEffect (Side Effects)
-• Form + Validation  • async/await & Promises
-• Loading / Error UI • Event Loop & Closures
-```
-
-## 2. Key Architectural Decisions
-* **Single Page Application (SPA):** Uses React to update only changed UI parts without full page reloads.
-* **Component Composition:** UI is split into small, reusable components that pass data down via `props`.
-* **Unidirectional Data Flow:** State lives in the parent/relevant component and flows downward; user actions trigger state updates upward.
-* **Responsive First:** Layouts use CSS Flexbox/Grid and media queries so they work on any screen size.
-* **Automated Deployment:** Pushing code to GitHub triggers an automatic build (`npm run build`) and live deployment..
+## 3. Deployment
+- Code pushed to GitHub → deployed as a static frontend build on **Vercel**.

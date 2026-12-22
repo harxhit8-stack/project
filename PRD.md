@@ -1,24 +1,18 @@
-# PRD — Product Requirements Document
+# PRD (Product Requirements Document)
 
-**Project:** Frontend Web Application (Assessor Evaluation)
-**Scope:** Covers all 13 Frontend & JavaScript Rubric Competencies
+## 1. Project Overview
+A simple, responsive React frontend application built to demonstrate core frontend concepts: controlled forms, validation, state, side effects, UI states, async JavaScript, and deployment.
 
-## 1. Objective
-To build a clean, responsive, and reliable React application that demonstrates core frontend engineering skills—from controlled forms and validation to asynchronous JavaScript and live deployment.
+## 2. Core Features (Strictly from Rubric)
+- **Form Handling (Controlled Inputs):** All form fields (`name`, `email`, `message`) are controlled by React state.
+- **Form Validation:** Client-side checks (empty fields, email format) with clear error messages before submission.
+- **Loading & Error UI States:** Visual feedback while async operations run (`Loading...`) and when something fails (`Error` message with retry option).
+- **State Management (`useState`):** Stores input values, validation errors, submitted data, loading flag, and error flag.
+- **Side Effects (`useEffect`):** Runs tasks like reading/saving data in `localStorage` or simulating an initial data load when the component mounts.
+- **React Component Composition:** UI is split into small, reusable components (`Header`, `Form`, `InputField`, `StatusMessage`, `Footer`).
+- **Responsive Layout & Styling:** Works smoothly on mobile, tablet, and desktop using CSS Flexbox/Grid and media queries.
+- **Async JavaScript:** Uses `async/await` and `Promises` (instead of nested callbacks) to simulate form submission and data loading.
+- **Frontend Deployment:** Built and deployed live on Vercel / GitHub Pages.
 
-## 2. Target Audience
-* **End Users:** Desktop and mobile users interacting with the web app.
-* **Teacher / AI Assessor:** Evaluating architecture, React hooks, JS fundamentals, and code quality.
-
-## 3. Functional Requirements (Mapped to Rubric)
-* **User Input & Forms:** Controlled inputs managed by React state (`useState`) with real-time/submit validation.
-* **UI Feedback:** Clear loading spinners and friendly error messages during async operations.
-* **Component Structure:** Clean, reusable React components composed together.
-* **Data Fetching:** Asynchronous API/data handling using `async/await` and `useEffect`.
-* **Responsive Design:** Adapts smoothly across mobile, tablet, and desktop screens.
-* **Deployment:** Live, publicly accessible URL.
-
-## 4. Non-Functional Requirements
-* **Performance:** Fast initial load and smooth re-renders without unnecessary effects.
-* **Reliability:** No console errors or unhandled Promise rejections.
-* **Code Quality:** Modular, readable, and easy to explain during viva..
+## 3. Non-Goals
+- No backend server, database, or external API server. Everything runs in the browser.
