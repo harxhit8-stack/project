@@ -1,82 +1,57 @@
-# Product Requirements Document (PRD): PulseBoard
-
-## 1. Product Overview
-**PulseBoard** is a Single Page Application (SPA) that enables engineering teams and contributors to browse, filter, inspect, and submit software issues and feature requests. It communicates with a REST API and delivers a resilient, validated, and accessible user experience.
-
----
-
-## 2. Concept Traceability Matrix
-All ten core engineering concepts are mapped directly to product requirements and verified across the HLD and LLD:
-
-| # | Concept | Product Feature / Requirement |
-|---|---|---|
-| 1 | **Async data fetching from API** | Live `GET` and `POST` communication with a remote REST API via a dedicated service layer. |
-| 2 | **Client-side routing** | Instant navigation across Dashboard (`/`), Issue Detail (`/issues/:id`), Create Issue (`/new`), and 404 (`*`) views without full-page reloads. |
-| 3 | **Form handling - controlled inputs** | Interactive "Create Issue" form where `title`, `category`, `priority`, and `description` are bound to React state with live character counts. |
-| 4 | **Form validation** | Client-side validation on field blur and form submit, blocking invalid API requests and showing inline field-level errors. |
-| 5 | **Frontend deployment** | Production static bundle deployed to a global CDN with environment variables and SPA fallback rewrite rules. |
-| 6 | **JavaScript - async/await** | Readable, sequential asynchronous logic with structured `try/catch/finally` error handling for all network operations. |
-| 7 | **JavaScript - Promises vs callbacks** | Modern Promise-based retry/delay utility replacing legacy callback-based timers to eliminate callback hell and enable `async/await` composition. |
-| 8 | **Side effects with `useEffect`** | Automated data fetching on mount/route-param changes, dynamic `document.title` updates, and `AbortController` cleanup on unmount. |
-| 9 | **State management with `useState`** | Reactive local state for fetched issues, search/priority filters, controlled form fields, touched/error maps, and UI statuses. |
-| 10 | **Loading & error UI states** | Loading indicators, empty-result states, disabled submit buttons with spinners, and actionable error banners with "Retry" triggers. |
+# Product Requirements Document (PRD)
+**Project Name:** Async Café (Interactive Order & Live Menu App)  
+**Core Concepts Covered:** JavaScript Callbacks vs. Promises, `async/await`, React `useEffect`
 
 ---
 
-## 3. Target Audience & User Stories
+## 1. Project Overview (Your 30-Second Viva Pitch)
+**Async Café** is a simple, single-page React web application that simulates a coffee shop. It visually demonstrates how JavaScript handles tasks that take time (asynchronous operations) and how React manages side effects. 
 
-### 3.1 Target Users
-* **Contributors:** Browse existing issues, search/filter by priority, and submit new bug reports or feature requests.
-* **Maintainers:** Inspect individual issue details via shareable deep links (`/issues/:id`).
-
-### 3.2 Core User Stories
-* **US-01 (Browse & Filter Issues):** As a user, I want to view issues fetched asynchronously on load and filter them by keyword or priority, seeing a loading state while data is in transit.
-* **US-02 (Deep-Link Navigation):** As a user, I want to click any issue to inspect it at `/issues/:id` without a page reload, and share that URL directly.
-* **US-03 (Create Issue):** As a user, I want to fill out a form with Title, Category, Priority, and Description, seeing real-time character counts as I type.
-* **US-04 (Inline Validation):** As a user, I want immediate validation feedback when I leave a field (`onBlur`) or click Submit (`onSubmit`), preventing incomplete submissions.
-* **US-05 (Graceful Failure & Recovery):** As a user, if the network drops or the API returns an error, I want to see a clear error banner with a "Retry" button instead of a broken screen.
-* **US-06 (Production Access):** As a user, I want to access the deployed app over HTTPS, including refreshing directly on `/new` or `/issues/42` without hitting a server 404.
+Instead of using complex business logic, it uses a relatable real-world process—**ordering coffee and loading a menu**—so every concept is easy to see, understand, and explain.
 
 ---
 
-## 4. Functional Requirements
-
-### 4.1 Issue Dashboard (`/`)
-* Fetches issues asynchronously on mount via `useEffect` and `async/await`.
-* Manages `issues`, `searchQuery`, `priorityFilter`, `isLoading`, and `error` using `useState`.
-* Cancels in-flight requests on unmount using `AbortController`.
-* Renders distinct UI states for **Loading**, **Error (with Retry)**, **Empty Filter Results**, and **Data**.
-
-### 4.2 Issue Detail View (`/issues/:id`)
-* Reads `:id` from client-side route parameters and fetches the corresponding issue asynchronously.
-* Updates `document.title` with the issue title via `useEffect`.
-* Displays a dedicated error/not-found state if the issue ID does not exist or the request fails.
-
-### 4.3 Create Issue Form (`/new`)
-* Implements controlled inputs for:
-  * **Title** (`text`): Required, 5–100 characters. Displays live `X / 100` character counter.
-  * **Category** (`select`): Must be one of `bug`, `feature`, `docs`.
-  * **Priority** (`select`): Must be one of `low`, `medium`, `high`.
-  * **Description** (`textarea`): Required, minimum 20 characters. Displays live character counter.
-* Validates individual fields on blur (`touched` state) and all fields on submit.
-* Disables the submit button and displays a loading label during the `POST` request.
-* Redirects to `/` upon success; displays an inline submission error banner on failure.
-
-### 4.4 Resilient Async Utility (Promises vs. Callbacks)
-* Wraps a legacy callback-based delay utility into a standard `Promise` (`delayPromise`) so the API client can perform clean `async/await` retry backoff on transient network failures.
+## 2. Problem Statement & Objective
+* **Problem:** Beginners often struggle to see the practical difference between Callbacks, Promises, and `async/await`, and they often misuse React's `useEffect` hook (leading to infinite loops or memory leaks).
+* **Objective:** Build a clean, interactive app where each feature maps directly to one core JavaScript/React concept.
 
 ---
 
-## 5. Non-Functional Requirements
-* **Performance:** First Contentful Paint (FCP) under 1.5s on standard 4G connections.
-* **Reliability:** Zero unhandled promise rejections; all async calls wrapped in `try/catch/finally` with `AbortError` filtering.
-* **Accessibility:** All form controls paired with `<label htmlFor>`, `aria-invalid` attributes on errored fields, and `aria-live="polite"` error messages.
-* **Deployment:** Automated static build (`vite build`) deployed to a CDN with `/* -> /index.html` SPA rewrite rules and `VITE_API_BASE_URL` environment configuration.
+## 3. Core Features (Mapped to Concepts)
+
+### Feature 1: The Coffee Order Simulator *(Callbacks vs. Promises)*
+* **What it does:** Simulates a 3-step coffee-making process where each step takes 1 second:
+  1. Take Order
+  2. Brew Coffee
+  3. Serve Coffee
+* **User Interaction:** The user can click **"Order (Using Callbacks)"** or **"Order (Using Promises)"** to run the exact same workflow and see the live step-by-step logs on the screen.
+* **Why it's here:** Allows you to directly compare nested callbacks ("Callback Hell") against flat, readable Promise chains (`.then()` and `.catch()`).
+
+### Feature 2: Live Daily Specials Menu *(JavaScript `async/await`)*
+* **What it does:** Fetches a list of café specials from a public API (or mock API) and displays them on the screen.
+* **User Interaction:** Includes a **"Refresh Menu"** button and a **"Simulate Error"** toggle.
+* **States Displayed:** Loading spinner, Menu list (Success), or Friendly error message (Error).
+* **Why it's here:** Demonstrates clean asynchronous data fetching using `async/await` with `try`, `catch`, and `finally`.
+
+### Feature 3: Auto-Load, Live Timer & Browser Tab Counter *(React `useEffect`)*
+* **What it does:**
+  1. **On Mount:** Automatically loads the Daily Specials menu the moment the app opens.
+  2. **On State Change:** Updates the browser tab title (e.g., `"Async Café (3 Orders)"`) every time a coffee order is completed.
+  3. **With Cleanup:** Runs a live "Café Open Timer" (counting seconds) that can be toggled on/off without causing memory leaks.
+* **Why it's here:** Covers all three essential `useEffect` patterns: empty dependency array `[]`, specific dependency `[orderCount]`, and cleanup functions.
 
 ---
 
-## 6. Acceptance Criteria
-1. Navigating between `/`, `/issues/:id`, and `/new` triggers zero full-page browser reloads.
-2. Submitting an invalid form blocks the `POST` request and displays field-specific inline errors.
-3. Unmounting a page mid-request aborts the fetch without triggering state updates on an unmounted component.
-4. Refreshing the browser on a deployed deep link (e.g., `/issues/5`) resolves cleanly to `IssueDetailPage`.
+## 4. User Flow
+1. User opens **Async Café**.
+2. `useEffect` automatically triggers the `async/await` function to load the **Daily Specials Menu**.
+3. User clicks **"Order (Using Promises)"** to watch the 3-step coffee preparation logs appear one by one.
+4. Once served, the **Completed Orders** counter increases, and `useEffect` updates the browser tab title.
+5. User toggles the **Café Open Timer** off, triggering the `useEffect` cleanup function to stop the background timer.
+
+---
+
+## 5. Success Criteria
+* The UI never freezes while waiting for coffee orders or API data.
+* Errors (like a failed API call) are caught gracefully and shown to the user without crashing the app.
+* Toggling the timer on and off does not create duplicate timers or memory leaks.
