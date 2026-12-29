@@ -1,11 +1,11 @@
 # Product Requirements Document (PRD)
 **Project Name:** QuickBite — Visual Order Queue  
-**Tech Stack:** HTML, CSS, Vanilla JavaScript (100% Frontend Only)  
+**Tech Stack:** HTML, CSS, Vanilla JavaScript  
 **Core Concepts:** JavaScript Event Loop, Promises vs. Callbacks, `async/await`
 
 ---
 
-## 1. Project Overview (Your 30-Second Viva Pitch)
+## 1. Project Overview 
 **QuickBite** is a pure frontend web app that simulates a restaurant order queue. Instead of hiding JavaScript's asynchronous behavior in the browser console, it **visually prints every step on the screen** in real time. 
 
 This makes it easy to see and explain:
