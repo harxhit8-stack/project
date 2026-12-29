@@ -115,8 +115,27 @@ async function processQueueAsync(orders, shouldFail = false) {
   }
 }
 ```
+How & Why It Applies to QuickBite (Order Queue)
+In QuickBite, a user enters an order (like "Burger") and clicks Place Order to push it into the async processing queue.
 
----
+## How it works: When the form is submitted, a dedicated synchronous function—validateOrderInput(orderName)—checks the input before any Promise, callback, or async/await function is triggered.
+function validateOrderInput(orderName) {
+  const trimmed = orderName.trim();
+  if (!trimmed) {
+    return { isValid: false, message: "Order name cannot be empty." };
+  }
+  if (trimmed.length < 2) {
+    return { isValid: false, message: "Order name must be at least 2 characters." };
+  }
+  return { isValid: true, message: "" };
+}
+## Why it is needed here: It acts as a gatekeeper before the Event Loop gets involved. Without it, empty or junk orders would enter the async queue, waste timers (setTimeout), trigger unnecessary Promises, and clutter the visual queue on screen.
+## Why We Can't Use Other Functions / Approaches Instead
+If the viva examiner asks "Why did you use a separate synchronous validateOrderInput() function instead of X?", here are the exact reasons:
+
+## Why not alert() for showing errors?
+alert() is blocking. It completely freezes the JavaScript Call Stack and pauses the Event Loop until the user clicks OK. In QuickBite, that would freeze all other orders currently cooking in the queue. Instead, we update an inline error <p> tag in the DOM.
+
 
 ## 3. Function-by-Function Deep Dive (Viva Guide)
 
