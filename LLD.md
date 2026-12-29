@@ -1,160 +1,148 @@
 # Low-Level Design (LLD)
-**Project Name:** Async Café
+**Project Name:** QuickBite — Visual Order Queue
 
 ---
 
 ## 1. Folder Structure
 ```text
-async-cafe/
-├── src/
-│   ├── services/
-│   │   └── coffeeService.js   # Pure JS functions (Callbacks, Promises, async/await)
-│   ├── components/
-│   │   ├── MenuBoard.jsx      # async/await + useEffect (mount)
-│   │   ├── OrderSimulator.jsx # Callbacks vs. Promises UI
-│   │   └── CafeTimer.jsx      # useEffect with cleanup
-│   ├── App.jsx                # Root component + useEffect (dependency)
-│   └── main.jsx               # Entry point
-└── package.json
+quickbite-order-queue/
+├── index.html   # UI layout (buttons, queue list, live log box)
+├── style.css    # Visual styling & color-coded badges
+└── app.js       # All JavaScript logic (Event Loop, Callbacks, Promises, async/await)
 ```
 
 ---
 
-## 2. State Design
-* **`App.jsx`:**
-  * `completedOrders` (Number, default `0`): Tracks total finished orders.
-  * `showTimer` (Boolean, default `true`): Toggles `CafeTimer` to test `useEffect` cleanup.
-* **`MenuBoard.jsx`:**
-  * `items` (Array, default `[]`): Stores fetched menu items.
-  * `isLoading` (Boolean, default `false`): Controls loading indicator.
-  * `error` (String | null, default `null`): Stores error message if API fails.
-* **`OrderSimulator.jsx`:**
-  * `logs` (Array of Strings, default `[]`): Displays step-by-step order progress.
-* **`CafeTimer.jsx`:**
-  * `seconds` (Number, default `0`): Counts how long the café has been open.
+## 2. Core Functions & Implementation (`app.js`)
 
----
-
-## 3. Core Logic & Implementation Details
-
-### A. Callbacks vs. Promises (`coffeeService.js`)
-
-**1. The Callback Way (Nested / "Callback Hell")**
+### Helper 1: `logToScreen(message, type)`
 ```javascript
-export function orderWithCallbacks(addLog, onComplete) {
-  setTimeout(() => {
-    addLog("1. Order received (Callback)");
+function logToScreen(message, type = "info") {
+  const logBox = document.getElementById("log-box");
+  const entry = document.createElement("div");
+  entry.className = `log-entry ${type}`;
+  entry.textContent = message;
+  logBox.appendChild(entry);
+}
+```
+
+### Helper 2: `delay(ms, shouldFail = false)`
+```javascript
+function delay(ms, shouldFail = false) {
+  return new Promise((resolve, reject) => {
     setTimeout(() => {
-      addLog("2. Coffee brewed (Callback)");
+      if (shouldFail) {
+        reject(new Error("Kitchen ran out of ingredients!"));
+      } else {
+        resolve();
+      }
+    }, ms);
+  });
+}
+```
+
+### Concept 1: `runEventLoopDemo()` *(Event Loop)*
+```javascript
+function runEventLoopDemo() {
+  logToScreen("1. [SYNC] Order Received (Call Stack)", "sync");
+
+  setTimeout(() => {
+    logToScreen("3. [MACROTASK] Receipt Printed (setTimeout 0ms)", "macro");
+  }, 0);
+
+  Promise.resolve().then(() => {
+    logToScreen("2. [MICROTASK] Payment Verified (Promise)", "micro");
+  });
+
+  logToScreen("1.5. [SYNC] Ready for next customer (Call Stack)", "sync");
+}
+```
+
+### Concept 2A: `orderWithCallbacks()` *(Callbacks)*
+```javascript
+function orderWithCallbacks() {
+  logToScreen("Starting Order (Callbacks)...", "info");
+  setTimeout(() => {
+    logToScreen("Step 1: Order Validated (Callback)", "macro");
+    setTimeout(() => {
+      logToScreen("Step 2: Food Cooked (Callback)", "macro");
       setTimeout(() => {
-        addLog("3. Coffee served! (Callback)");
-        onComplete();
+        logToScreen("Step 3: Order Packed! (Callback)", "macro");
       }, 1000);
     }, 1000);
   }, 1000);
 }
 ```
-* *Why it's bad:* Deeply nested, hard to read, and every single step needs its own error handling.
 
-**2. The Promise Way (Flat & Readable)**
+### Concept 2B: `orderWithPromises(shouldFail)` *(Promises)*
 ```javascript
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export function orderWithPromises(addLog, onComplete) {
+function orderWithPromises(shouldFail = false) {
+  logToScreen("Starting Order (Promises)...", "info");
   delay(1000)
     .then(() => {
-      addLog("1. Order received (Promise)");
+      logToScreen("Step 1: Order Validated (Promise)", "micro");
+      return delay(1000, shouldFail);
+    })
+    .then(() => {
+      logToScreen("Step 2: Food Cooked (Promise)", "micro");
       return delay(1000);
     })
     .then(() => {
-      addLog("2. Coffee brewed (Promise)");
-      return delay(1000);
+      logToScreen("Step 3: Order Packed! (Promise)", "micro");
     })
-    .then(() => {
-      addLog("3. Coffee served! (Promise)");
-      onComplete();
-    })
-    .catch((err) => {
-      addLog("Error: " + err.message); // Single centralized error handler!
+    .catch((error) => {
+      logToScreen(`Error: ${error.message}`, "error");
     });
 }
 ```
-* *Why it's better:* Flat chaining (`.then()`), easy to read, and one `.catch()` handles errors from *any* step.
 
----
-
-### B. `async/await` with `try/catch/finally` (`MenuBoard.jsx`)
+### Concept 3: `processQueueAsync(orders, shouldFail)` *(`async/await`)*
 ```javascript
-const fetchMenu = async () => {
-  setIsLoading(true);
-  setError(null);
+async function processQueueAsync(orders, shouldFail = false) {
+  logToScreen("Processing Order Queue...", "info");
 
-  try {
-    const response = await fetch("https://api.sampleapis.com/coffee/hot");
-    if (!response.ok) {
-      throw new Error("Failed to fetch menu");
+  for (const order of orders) {
+    try {
+      logToScreen(`Cooking ${order}...`, "info");
+      await delay(1000, shouldFail); // Pauses this function ONLY, not the browser
+      logToScreen(`${order} Completed!`, "micro");
+    } catch (error) {
+      logToScreen(`Failed on ${order}: ${error.message}`, "error");
+      break; // Stop queue on critical error
+    } finally {
+      logToScreen(`Cleaned up station for ${order}.`, "sync");
     }
-    const data = await response.json();
-    setItems(data.slice(0, 5)); // Show top 5 items
-  } catch (err) {
-    setError(err.message);
-  } finally {
-    setIsLoading(false); // Always runs, whether success or error
   }
-};
+}
 ```
 
 ---
 
-### C. Side Effects with `useEffect`
+## 3. Function-by-Function Deep Dive (Viva Guide)
 
-**1. Run Once on Mount (`MenuBoard.jsx`)**
-```javascript
-useEffect(() => {
-  fetchMenu();
-}, []); // Empty array = run only once when component loads
-```
+### 1. `logToScreen(message, type)`
+* **How it works:** Creates a new `<div>`, applies a CSS class based on the task type, and appends it to the log container in the DOM.
+* **Why it needs to be here:** It visually displays the exact order of execution on the webpage instead of hiding it in `console.log`.
+* **Why other functions can't be used instead:** Using `alert()` would freeze the entire browser and block the Event Loop. Using `console.log()` wouldn't be visible on the UI for a live visual demonstration.
 
-**2. Run When Specific State Changes (`App.jsx`)**
-```javascript
-useEffect(() => {
-  document.title = `Async Café (${completedOrders} Orders)`;
-}, [completedOrders]); // Runs only when `completedOrders` changes
-```
+### 2. `delay(ms, shouldFail)`
+* **How it works:** Wraps `setTimeout` inside a `new Promise`. After `ms` milliseconds, it calls `resolve()` (success) or `reject()` (failure).
+* **Why it needs to be here:** `setTimeout` is callback-based by default. Wrapping it in a Promise allows us to use `.then()`, `.catch()`, and `await` with it.
+* **Why other functions can't be used instead:** You cannot use a synchronous `while` loop to create a delay, because a `while` loop blocks the Call Stack and freezes the entire browser tab. You also cannot `await` a raw `setTimeout` directly because `setTimeout` returns a timer ID, not a Promise.
 
-**3. Cleanup Function to Prevent Memory Leaks (`CafeTimer.jsx`)**
-```javascript
-useEffect(() => {
-  const timerId = setInterval(() => {
-    setSeconds((prev) => prev + 1);
-  }, 1000);
+### 3. `runEventLoopDemo()`
+* **How it works:** Schedules a synchronous log, a `setTimeout(..., 0)`, and a `Promise.resolve().then(...)` in one function.
+* **Why it needs to be here:** Proves visually that the Event Loop always clears the **Call Stack** first, then empties the **Microtask Queue** (Promises), and only then runs the **Macrotask Queue** (`setTimeout`).
+* **Why other functions can't be used instead:** If we used only `setTimeout` or only `Promise`, we couldn't demonstrate the priority difference between the Microtask Queue and Macrotask Queue.
 
-  // Cleanup function: runs when component unmounts
-  return () => {
-    clearInterval(timerId);
-  };
-}, []);
-```
+### 4. `orderWithCallbacks()` vs. `orderWithPromises()`
+* **How they work:** Both execute 3 sequential 1-second steps. `orderWithCallbacks` nests each `setTimeout` inside the previous one. `orderWithPromises` returns a Promise at each step and chains them with `.then()`.
+* **Why they need to be here:** Having both side-by-side lets you visually contrast "Callback Hell" (deep nesting, hard to maintain, no single error handler) against Promises (flat chaining, single `.catch()` for all steps).
+* **Why other functions can't be used instead:** Running three `setTimeout` calls *without* nesting or chaining would make all 3 steps run at the same time (in parallel) instead of step-by-step (sequentially).
 
----
-
-## 4. Error Handling & Edge Cases
-1. **Network Failure:** Handled inside `try/catch` in `fetchMenu()`. The app sets the `error` state and displays a "Retry" button instead of crashing.
-2. **Non-200 HTTP Responses:** `fetch()` does not reject on 404 or 500 errors, so we explicitly check `if (!response.ok) throw new Error(...)`.
-3. **Memory Leak on Unmount:** If the user hides `CafeTimer`, the `return () => clearInterval(timerId)` cleanup stops the timer immediately.
-
----
-
-## 5. AI Viva Preparation (Likely Questions & Simple Answers)
-
-* **Q1: Why are Promises better than Callbacks?**
-  * *Answer:* Callbacks lead to deeply nested code ("Callback Hell") and scattered error handling. Promises keep code flat with `.then()` chaining and give us one centralized `.catch()` for errors.
-* **Q2: What is `async/await`? Does it replace Promises?**
-  * *Answer:* No, `async/await` is built *on top* of Promises (syntactic sugar). It lets us write asynchronous code that looks synchronous and use standard `try/catch` blocks for errors.
-* **Q3: Why can't we make the `useEffect` callback function itself `async`?**
-  * *Answer:* Because an `async` function always returns a Promise, but `useEffect` expects either nothing or a **cleanup function**. So we define the `async` function *inside* `useEffect` and call it.
-* **Q4: What does the dependency array `[]` in `useEffect` do?**
-  * *Answer:* An empty array `[]` runs the effect once on mount. Adding a variable like `[completedOrders]` runs it on mount and whenever that variable changes. Omitting it runs it after *every* render.
-* **Q5: Why did you use a cleanup function in `CafeTimer`?**
-  * *Answer:* To clear the `setInterval` when the component unmounts. Without it, the timer would keep running in the background, causing a memory leak.
-  
+### 5. `processQueueAsync(orders, shouldFail)`
+* **How it works:** Loops through an array of orders using a `for...of` loop and pauses at `await delay(1000)` until each order finishes, handling errors with `try/catch/finally`.
+* **Why it needs to be here:** Demonstrates why `async/await` is the cleanest way to handle **loops of asynchronous tasks**.
+* **Why other functions can't be used instead:**
+  * **Why not `.forEach()`?** `array.forEach(async ...)` does **not** wait for `await`—it fires all orders at the exact same time in parallel. A standard `for...of` loop is required for sequential execution.
+  * **Why not `.then()` chains?** Chaining `.then()` dynamically for an unknown number of orders in a queue is messy and hard to read compared to a simple `for...of` loop with `await`.

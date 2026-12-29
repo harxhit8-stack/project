@@ -1,79 +1,57 @@
 # High-Level Design (HLD)
-**Project Name:** Async Café
+**Project Name:** QuickBite — Visual Order Queue  
+**Architecture Type:** Client-Side Browser Application (HTML + CSS + Vanilla JS)
 
 ---
 
 ## 1. System Architecture
-Async Café is a **Client-Side Single Page Application (SPA)** built with React. It does not require a custom backend server; it communicates with a lightweight public/mock API and uses JavaScript timers (`setTimeout` / `setInterval`) to simulate asynchronous work.
+Because this is a pure frontend application, all logic runs inside the **Browser's JavaScript Engine** and **Web APIs**.
 
 ```text
-+-------------------------------------------------------+
-|                   USER (Browser)                      |
-+---------------------------+---------------------------+
-                            | Clicks buttons / Views UI
-                            v
-+-------------------------------------------------------+
-|                REACT UI LAYER (Components)            |
-|  +---------------+  +---------------+  +-----------+  |
-|  |  MenuBoard    |  | OrderSimulator|  | CafeTimer |  |
-|  | (async/await) |  | (CB vs Prom)  |  | (cleanup) |  |
-|  +-------+-------+  +-------+-------+  +-----+-----+  |
-+----------|------------------|----------------|--------+
-           |                  |                |
-           v                  v                v
-+-------------------------------------------------------+
-|             ASYNC SERVICE & SIDE-EFFECT LAYER         |
-|  - fetchMenu() using async/await & fetch()            |
-|  - orderWithCallbacks() & orderWithPromises()         |
-|  - useEffect() hooks for mount, update, & cleanup     |
-+---------------------------+---------------------------+
-                            | HTTP GET Request
-                            v
-+-------------------------------------------------------+
-|              EXTERNAL / MOCK API                      |
-|      (Returns JSON list of coffee specials)           |
-+-------------------------------------------------------+
++---------------------------------------------------------------+
+|                  HTML / CSS USER INTERFACE                    |
+|  [ Test Event Loop ]  [ Callbacks ]  [ Promises ]  [ Queue ]  |
+|                 Live Visual Log & Queue Display               |
++-------------------------------+-------------------------------+
+                                | DOM Events (Button Clicks)
+                                v
++---------------------------------------------------------------+
+|                  VANILLA JS LOGIC (app.js)                    |
+|  1. runEventLoopDemo()       --> Event Loop Concept           |
+|  2. orderWithCallbacks()     --> Callback Hell Concept        |
+|  3. orderWithPromises()      --> Promise Chaining Concept     |
+|  4. processQueueAsync()      --> async/await Concept          |
++-------------------------------+-------------------------------+
+                                | Schedules Timers & Promises
+                                v
++---------------------------------------------------------------+
+|                BROWSER RUNTIME & EVENT LOOP                   |
+|                                                               |
+|   +-----------------+       +-----------------------------+   |
+|   |   Call Stack    | <---- |  1. Microtask Queue         |   |
+|   | (Sync JS Code)  |       |     (Promises, await)       |   |
+|   +-----------------+       +-----------------------------+   |
+|            ^                +-----------------------------+   |
+|            +--------------- |  2. Macrotask Queue         |   |
+|            (Event Loop      |     (setTimeout)            |   |
+|             checks Micro    +-----------------------------+   |
+|             first, then Macro)                                |
++---------------------------------------------------------------+
 ```
 
 ---
 
 ## 2. Tech Stack
-* **Frontend Library:** React (Functional Components + Hooks)
-* **Language:** JavaScript (ES6+)
-* **Networking:** Native Browser `fetch()` API
-* **Styling:** Plain CSS or Tailwind CSS (kept minimal so the focus stays on JS/React logic)
+* **HTML5:** Provides the buttons, checkboxes, and log containers.
+* **CSS3:** Styles the queue cards and color-codes the logs (e.g., Blue = Sync, Purple = Microtask, Orange = Macrotask, Red = Error).
+* **Vanilla JavaScript (ES6+):** Handles DOM manipulation, timers (`setTimeout`), Promises, and `async/await`.
 
 ---
 
-## 3. Component Hierarchy
-The app is split into **one parent component** and **three small, focused child components**—one for each concept:
-
-```text
-App.jsx (Holds shared `completedOrders` state & updates document.title)
- ├── MenuBoard.jsx       --> Demonstrates `async/await` + `useEffect` (on mount)
- ├── OrderSimulator.jsx  --> Demonstrates Callbacks vs. Promises
- └── CafeTimer.jsx       --> Demonstrates `useEffect` cleanup (`setInterval`)
-```
-
----
-
-## 4. Data Flow
-1. **Unidirectional Data Flow (Top-Down):**
-   * `App.jsx` holds the `completedOrders` count.
-   * `App.jsx` passes an `onOrderComplete` function down to `OrderSimulator.jsx`.
-   * When an order finishes, `OrderSimulator.jsx` calls `onOrderComplete()`, which updates `App.jsx` state and triggers `useEffect` to update `document.title`.
-2. **Asynchronous Data Flow:**
-   * `MenuBoard.jsx` calls an `async` function inside `useEffect`.
-   * While waiting for the network response, `isLoading` is `true` (UI shows "Loading...").
-   * When the Promise resolves, `menuItems` state is updated, and React re-renders the list.
-
----
-
-## 5. Concept-to-Architecture Mapping (Viva Quick Reference)
-| Concept | Where it lives in the HLD | Why it is used there |
-| :--- | :--- | :--- |
-| **Callbacks vs. Promises** | `OrderSimulator.jsx` | Runs 3 sequential async steps to visually contrast nested callbacks with flat Promise chains. |
-| **`async/await`** | `MenuBoard.jsx` | Fetches external menu data cleanly with `try/catch/finally` error handling. |
-| **`useEffect` (Mount)** | `MenuBoard.jsx` | Fetches the menu automatically once when the component first renders. |
-| **`useEffect` (Dependency)** | `App.jsx` | Syncs the browser's `document.title` whenever `completedOrders` changes. |
-| **`useEffect` (Cleanup)** | `CafeTimer.jsx` | Clears the `setInterval` timer when the component unmounts to prevent memory leaks. |
+## 3. Data Flow (Pure Frontend)
+1. **User clicks a button** in `index.html`.
+2. An **Event Listener** in `app.js` triggers the corresponding JS function.
+3. Synchronous code runs immediately on the **Call Stack**.
+4. Delayed tasks (`setTimeout`) are handed off to **Browser Web APIs**, so the browser does not freeze.
+5. When timers finish or Promises resolve, the **Event Loop** pushes them back to the Call Stack (Microtasks first, then Macrotasks).
+6. A helper function (`logToScreen()`) updates the **DOM** so the user visually sees the exact execution order.
