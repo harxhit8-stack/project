@@ -1,167 +1,159 @@
 # Low-Level Design (LLD)
-**Project Name:** QuickBite — Visual Order Queue
+**Project Name:** DevList — User Directory
 
 ---
 
 ## 1. Folder Structure
 ```text
-quickbite-order-queue/
-├── index.html   # UI layout (buttons, queue list, live log box)
-├── style.css    # Visual styling & color-coded badges
-└── app.js       # All JavaScript logic (Event Loop, Callbacks, Promises, async/await)
+devlist-user-directory/
+├── index.html   # Nav links + single <div id="app"></div> container
+├── style.css    # Clean card & layout styles
+└── app.js       # All 4 concepts implemented in one easy-to-read file
 ```
 
 ---
 
-## 2. Core Functions & Implementation (`app.js`)
+## 2. Core Code Implementation (`app.js`)
 
-### Helper 1: `logToScreen(message, type)`
 ```javascript
-function logToScreen(message, type = "info") {
-  const logBox = document.getElementById("log-box");
-  const entry = document.createElement("div");
-  entry.className = `log-entry ${type}`;
-  entry.textContent = message;
-  logBox.appendChild(entry);
-}
-```
+// ==========================================
+// 1. HOISTING (Top-Down Entry Point)
+// ==========================================
+const API_BASE = "https://jsonplaceholder.typicode.com/users";
+const userCache = createUserCache(); // Works because function declarations are hoisted!
 
-### Helper 2: `delay(ms, shouldFail = false)`
-```javascript
-function delay(ms, shouldFail = false) {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      if (shouldFail) {
-        reject(new Error("Kitchen ran out of ingredients!"));
-      } else {
-        resolve();
-      }
-    }, ms);
-  });
-}
-```
+// Start the app immediately at the top of the file
+initApp();
 
-### Concept 1: `runEventLoopDemo()` *(Event Loop)*
-```javascript
-function runEventLoopDemo() {
-  logToScreen("1. [SYNC] Order Received (Call Stack)", "sync");
 
-  setTimeout(() => {
-    logToScreen("3. [MACROTASK] Receipt Printed (setTimeout 0ms)", "macro");
-  }, 0);
+// ==========================================
+// 2. CLOSURES (Private In-Memory Cache)
+// ==========================================
+function createUserCache() {
+  // Private variable: cannot be accessed directly from outside
+  const cache = {};
 
-  Promise.resolve().then(() => {
-    logToScreen("2. [MICROTASK] Payment Verified (Promise)", "micro");
-  });
-
-  logToScreen("1.5. [SYNC] Ready for next customer (Call Stack)", "sync");
-}
-```
-
-### Concept 2A: `orderWithCallbacks()` *(Callbacks)*
-```javascript
-function orderWithCallbacks() {
-  logToScreen("Starting Order (Callbacks)...", "info");
-  setTimeout(() => {
-    logToScreen("Step 1: Order Validated (Callback)", "macro");
-    setTimeout(() => {
-      logToScreen("Step 2: Food Cooked (Callback)", "macro");
-      setTimeout(() => {
-        logToScreen("Step 3: Order Packed! (Callback)", "macro");
-      }, 1000);
-    }, 1000);
-  }, 1000);
-}
-```
-
-### Concept 2B: `orderWithPromises(shouldFail)` *(Promises)*
-```javascript
-function orderWithPromises(shouldFail = false) {
-  logToScreen("Starting Order (Promises)...", "info");
-  delay(1000)
-    .then(() => {
-      logToScreen("Step 1: Order Validated (Promise)", "micro");
-      return delay(1000, shouldFail);
-    })
-    .then(() => {
-      logToScreen("Step 2: Food Cooked (Promise)", "micro");
-      return delay(1000);
-    })
-    .then(() => {
-      logToScreen("Step 3: Order Packed! (Promise)", "micro");
-    })
-    .catch((error) => {
-      logToScreen(`Error: ${error.message}`, "error");
-    });
-}
-```
-
-### Concept 3: `processQueueAsync(orders, shouldFail)` *(`async/await`)*
-```javascript
-async function processQueueAsync(orders, shouldFail = false) {
-  logToScreen("Processing Order Queue...", "info");
-
-  for (const order of orders) {
-    try {
-      logToScreen(`Cooking ${order}...`, "info");
-      await delay(1000, shouldFail); // Pauses this function ONLY, not the browser
-      logToScreen(`${order} Completed!`, "micro");
-    } catch (error) {
-      logToScreen(`Failed on ${order}: ${error.message}`, "error");
-      break; // Stop queue on critical error
-    } finally {
-      logToScreen(`Cleaned up station for ${order}.`, "sync");
+  return {
+    get(key) {
+      return cache[key];
+    },
+    set(key, data) {
+      cache[key] = data;
+    },
+    has(key) {
+      return key in cache;
     }
+  };
+}
+
+
+// ==========================================
+// 3. ASYNC DATA FETCHING FROM API
+// ==========================================
+async function fetchUserData(endpoint = "") {
+  const cacheKey = endpoint || "all_users";
+
+  // Check our Closure Cache first
+  if (userCache.has(cacheKey)) {
+    return userCache.get(cacheKey);
   }
+
+  const response = await fetch(`${API_BASE}${endpoint}`);
+  if (!response.ok) {
+    throw new Error(`HTTP Error: ${response.status}`);
+  }
+
+  const data = await response.json();
+  userCache.set(cacheKey, data); // Save in private cache
+  return data;
+}
+
+
+// ==========================================
+// 4. CLIENT-SIDE ROUTING (Hash Router)
+// ==========================================
+function initApp() {
+  window.addEventListener("hashchange", handleRoute);
+  handleRoute(); // Render the initial route when page first opens
+}
+
+async function handleRoute() {
+  const app = document.getElementById("app");
+  const hash = window.location.hash || "#/";
+
+  if (hash === "#/") {
+    app.innerHTML = `<h1>Welcome to DevList</h1><p>Click "Users" to load the directory.</p>`;
+    return;
+  }
+
+  if (hash === "#/users") {
+    app.innerHTML = `<p>Loading users...</p>`;
+    try {
+      const users = await fetchUserData();
+      app.innerHTML = users
+        .map((u) => `<div class="card"><a href="#/user/${u.id}">${u.name}</a></div>`)
+        .join("");
+    } catch (err) {
+      app.innerHTML = `<p class="error">Failed to load users: ${err.message}</p>`;
+    }
+    return;
+  }
+
+  if (hash.startsWith("#/user/")) {
+    const id = hash.split("/")[2];
+    app.innerHTML = `<p>Loading profile...</p>`;
+    try {
+      const user = await fetchUserData(`/${id}`);
+      app.innerHTML = `
+        <a href="#/users">← Back to Users</a>
+        <h2>${user.name}</h2>
+        <p>Email: ${user.email}</p>
+        <p>Company: ${user.company.name}</p>
+      `;
+    } catch (err) {
+      app.innerHTML = `<p class="error">User not found: ${err.message}</p>`;
+    }
+    return;
+  }
+
+  app.innerHTML = `<h2>404 - Page Not Found</h2><a href="#/">Go Home</a>`;
 }
 ```
-How & Why It Applies to QuickBite (Order Queue)
-In QuickBite, a user enters an order (like "Burger") and clicks Place Order to push it into the async processing queue.
 
-## How it works: When the form is submitted, a dedicated synchronous function—validateOrderInput(orderName)—checks the input before any Promise, callback, or async/await function is triggered.
-function validateOrderInput(orderName) {
-  const trimmed = orderName.trim();
-  if (!trimmed) {
-    return { isValid: false, message: "Order name cannot be empty." };
-  }
-  if (trimmed.length < 2) {
-    return { isValid: false, message: "Order name must be at least 2 characters." };
-  }
-  return { isValid: true, message: "" };
-}
-## Why it is needed here: It acts as a gatekeeper before the Event Loop gets involved. Without it, empty or junk orders would enter the async queue, waste timers (setTimeout), trigger unnecessary Promises, and clutter the visual queue on screen.
-## Why We Can't Use Other Functions / Approaches Instead
-If the viva examiner asks "Why did you use a separate synchronous validateOrderInput() function instead of X?", here are the exact reasons:
+---
 
-## Why not alert() for showing errors?
-alert() is blocking. It completely freezes the JavaScript Call Stack and pauses the Event Loop until the user clicks OK. In QuickBite, that would freeze all other orders currently cooking in the queue. Instead, we update an inline error <p> tag in the DOM.
+## 3. Function-by-Function Viva Explanation
 
+### 1. `initApp()` *(Demonstrates Hoisting)*
+* **How it works:** Attaches a `hashchange` event listener to `window` and calls `handleRoute()` once so the initial page loads. It is called at the top of `app.js` before its `function initApp()` declaration.
+* **Why it is needed:** It boots up the router and lets us write clean, top-down readable code using JavaScript's function hoisting.
+* **Why other functions/approaches can't be used instead:** If we wrote `const initApp = () => { ... }` (an arrow function or function expression) and called it at the top, JavaScript would throw a **`ReferenceError` (Temporal Dead Zone)** because `const` variables are not initialized during hoisting.
 
-## 3. Function-by-Function Deep Dive (Viva Guide)
+### 2. `createUserCache()` *(Demonstrates Closures)*
+* **How it works:** Declares a local `const cache = {}` object and returns three inner methods (`get`, `set`, `has`). Even after `createUserCache()` finishes running, those inner methods "remember" and keep access to `cache` via **lexical scoping**.
+* **Why it is needed:** It prevents unnecessary repeat API calls to JSONPlaceholder while keeping `cache` **private** (encapsulated).
+* **Why other functions/approaches can't be used instead:** If we used a plain global variable (`window.cache = {}`), any script or bug anywhere in the app could accidentally overwrite or delete it (`cache = null`). A closure protects the data so it can only be accessed through `get`, `set`, and `has`.
 
-### 1. `logToScreen(message, type)`
-* **How it works:** Creates a new `<div>`, applies a CSS class based on the task type, and appends it to the log container in the DOM.
-* **Why it needs to be here:** It visually displays the exact order of execution on the webpage instead of hiding it in `console.log`.
-* **Why other functions can't be used instead:** Using `alert()` would freeze the entire browser and block the Event Loop. Using `console.log()` wouldn't be visible on the UI for a live visual demonstration.
+### 3. `fetchUserData(endpoint)` *(Demonstrates Async Data Fetching)*
+* **How it works:** Checks `userCache` first. If not cached, it uses `await fetch(...)` to request JSON from JSONPlaceholder, verifies `response.ok`, parses the JSON with `await response.json()`, saves it to the cache, and returns it.
+* **Why it is needed:** Network requests take time. `async/await` lets the browser stay responsive while waiting for JSONPlaceholder to reply.
+* **Why other functions/approaches can't be used instead:**
+  * **Why not synchronous `XMLHttpRequest`?** Synchronous XHR freezes the entire browser tab until the API responds and is deprecated.
+  * **Why not skip `if (!response.ok)`?** `fetch()` only rejects on network failure (like no internet). It does *not* throw an error on HTTP 404 or 500, so checking `response.ok` is required to catch missing users.
 
-### 2. `delay(ms, shouldFail)`
-* **How it works:** Wraps `setTimeout` inside a `new Promise`. After `ms` milliseconds, it calls `resolve()` (success) or `reject()` (failure).
-* **Why it needs to be here:** `setTimeout` is callback-based by default. Wrapping it in a Promise allows us to use `.then()`, `.catch()`, and `await` with it.
-* **Why other functions can't be used instead:** You cannot use a synchronous `while` loop to create a delay, because a `while` loop blocks the Call Stack and freezes the entire browser tab. You also cannot `await` a raw `setTimeout` directly because `setTimeout` returns a timer ID, not a Promise.
+### 4. `handleRoute()` *(Demonstrates Client-Side Routing)*
+* **How it works:** Reads `window.location.hash` (e.g., `#/users` or `#/user/2`), matches it against our routes, fetches data if needed, and updates `document.getElementById("app").innerHTML`.
+* **Why it is needed:** Switches between views smoothly without reloading the browser page, which also keeps our in-memory `userCache` closure alive.
+* **Why other functions/approaches can't be used instead:**
+  * **Why not normal `<a href="/users.html">` links?** Normal links trigger a full page reload from the server, which destroys our JavaScript memory (wiping out `userCache`) and breaks the SPA experience.
+  * **Why not `history.pushState`?** In a pure local HTML/CSS/JS setup without a backend server, refreshing the page on `/user/2` causes a 404 error. Hash routing (`#/user/2`) works 100% locally in any browser without server configuration.
 
-### 3. `runEventLoopDemo()`
-* **How it works:** Schedules a synchronous log, a `setTimeout(..., 0)`, and a `Promise.resolve().then(...)` in one function.
-* **Why it needs to be here:** Proves visually that the Event Loop always clears the **Call Stack** first, then empties the **Microtask Queue** (Promises), and only then runs the **Macrotask Queue** (`setTimeout`).
-* **Why other functions can't be used instead:** If we used only `setTimeout` or only `Promise`, we couldn't demonstrate the priority difference between the Microtask Queue and Macrotask Queue.
+---
 
-### 4. `orderWithCallbacks()` vs. `orderWithPromises()`
-* **How they work:** Both execute 3 sequential 1-second steps. `orderWithCallbacks` nests each `setTimeout` inside the previous one. `orderWithPromises` returns a Promise at each step and chains them with `.then()`.
-* **Why they need to be here:** Having both side-by-side lets you visually contrast "Callback Hell" (deep nesting, hard to maintain, no single error handler) against Promises (flat chaining, single `.catch()` for all steps).
-* **Why other functions can't be used instead:** Running three `setTimeout` calls *without* nesting or chaining would make all 3 steps run at the same time (in parallel) instead of step-by-step (sequentially).
-
-### 5. `processQueueAsync(orders, shouldFail)`
-* **How it works:** Loops through an array of orders using a `for...of` loop and pauses at `await delay(1000)` until each order finishes, handling errors with `try/catch/finally`.
-* **Why it needs to be here:** Demonstrates why `async/await` is the cleanest way to handle **loops of asynchronous tasks**.
-* **Why other functions can't be used instead:**
-  * **Why not `.forEach()`?** `array.forEach(async ...)` does **not** wait for `await`—it fires all orders at the exact same time in parallel. A standard `for...of` loop is required for sequential execution.
-  * **Why not `.then()` chains?** Chaining `.then()` dynamically for an unknown number of orders in a queue is messy and hard to read compared to a simple `for...of` loop with `await`.
+## 4. Quick Viva Q&A
+* **Q1: What is a Closure in one sentence?**
+  * *Answer:* A closure is when an inner function remembers and can access variables from its outer function's scope even after the outer function has finished executing—like our `get/set` methods remembering `cache` inside `createUserCache()`.
+* **Q2: Why did `API_BASE` have to be declared at the top, while `initApp()` could be declared at the bottom?**
+  * *Answer:* Because `function` declarations are hoisted completely with their body, so `initApp()` works anywhere. `const API_BASE` is hoisted into the Temporal Dead Zone (TDZ), so accessing it before its declaration line would cause a `ReferenceError`.
+* **Q3: Why does the cache reset if I press the browser's Refresh button?**
+  * *Answer:* Because our closure stores data in RAM (in-memory). Client-side routing (`#/...`) keeps that memory alive between pages, whereas a full browser refresh restarts the JavaScript engine.
