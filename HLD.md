@@ -5,14 +5,14 @@
 ---
 
 ## 1. System Architecture
-All routing, caching, and UI rendering happen inside the browser. The only external communication is a read-only HTTP `GET` request to JSONPlaceholder.
+All routing, caching, status-code validation, and UI rendering happen inside the browser. The only external communication is a read-only HTTP `GET` request to JSONPlaceholder.
 
 ```text
 +-------------------------------------------------------------------+
 |                   USER (Browser Window)                           |
 |          Clicks links: [ Home ]  [ Users ]  [ User #1 ]           |
 +---------------------------------+---------------------------------+
-                                  | Changes URL Hash (#/users)
+                                  | Changes URL Hash (#/user/999)
                                   v
 +-------------------------------------------------------------------+
 |                 CLIENT-SIDE ROUTER (handleRoute)                  |
@@ -35,12 +35,19 @@ All routing, caching, and UI rendering happen inside the browser. The only exter
                  |                 |      JSONPlaceholder API       |
                  |                 |  (/users or /users/:id)        |
                  |                 +---------------+----------------+
-                 |                                 | JSON Response
-                 |                                 | (Saved to Cache)
+                 |                                 | HTTP Response
+                 |                                 v
+                 |                 +--------------------------------+
+                 |                 |   HTTP STATUS CODE CHECKER     |
+                 |                 |  200 -> Parse JSON & Cache     |
+                 |                 |  404 -> Throw "Not Found"      |
+                 |                 |  500+ -> Throw "Server Error"  |
+                 |                 +---------------+----------------+
+                 |                                 | Valid Data OR Error
                  v                                 v
 +-------------------------------------------------------------------+
 |                     DOM RENDERER (#app div)                       |
-|           Injects the matching HTML view into the page            |
+|      Injects the matching HTML view or status-specific error      |
 +-------------------------------------------------------------------+
 ```
 
@@ -48,12 +55,22 @@ All routing, caching, and UI rendering happen inside the browser. The only exter
 
 ## 2. Tech Stack
 * **HTML5 (`index.html`):** Contains the navigation bar (`<a href="#/...">`) and a single empty `<div id="app"></div>` container where views are rendered.
-* **CSS3 (`style.css`):** Simple styling for navigation links and user cards.
-* **Vanilla JavaScript (`app.js`):** Handles hoisting startup, closure cache, async API fetching, and hash routing.
+* **CSS3 (`style.css`):** Simple styling for navigation links, user cards, and error banners.
+* **Vanilla JavaScript (`app.js`):** Handles hoisting startup, closure cache, async API fetching, HTTP status code handling, and hash routing.
 
 ---
 
-## 3. Route Table
+## 3. HTTP Status Code Handling Map
+| Status Code | Category | Meaning in DevList | App Behavior |
+| :--- | :--- | :--- | :--- |
+| **`200 OK`** | `2xx` Success | User(s) found and returned | Parse JSON, save to Closure Cache, render UI |
+| **`400 Bad Request`** | `4xx` Client Error | Malformed request | Do not cache; display client error message |
+| **`404 Not Found`** | `4xx` Client Error | User ID doesn't exist (e.g., `#/user/999`) | Do not cache; display *"User not found (404)"* |
+| **`500–599`** | `5xx` Server Error | JSONPlaceholder server issue | Do not cache; display *"Server error, try again later"* |
+
+---
+
+## 4. Route Table
 | URL Hash | View Rendered | Data Needed |
 | :--- | :--- | :--- |
 | `#/` (or empty) | Home Page | None |
