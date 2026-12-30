@@ -77,3 +77,16 @@ All routing, caching, status-code validation, and UI rendering happen inside the
 | `#/users` | All Users List | `GET /users` (or from Closure Cache) |
 | `#/user/:id` | Single User Profile | `GET /users/:id` (or from Closure Cache) |
 | Any other hash | 404 Not Found View | None |
+
+## 3. How Data Flows Through the App
+Page Loads: The App Initializer runs immediately (relying on Hoisting) and attaches the router listener.
+
+Route Matches: The Client-Side Router reads the current hash (#/users or #/users/:id).
+
+Cache Check: The app asks the Closure Cache if user data is already stored in memory.
+
+If yes (Cache Hit): It returns the saved data instantly—zero API wait time.
+
+If no (Cache Miss): The Async Data Layer fetches from JSONPlaceholder, saves the response inside the Closure Cache, and returns it.
+
+UI Updates: The view module injects the HTML for either the User List or the User Detail page into the DOM.
