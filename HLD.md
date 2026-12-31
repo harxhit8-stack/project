@@ -1,92 +1,73 @@
 # High-Level Design (HLD)
-**Project Name:** DevList — User Directory  
-**Architecture Type:** Client-Side Single Page Application (SPA)
+**Project Name:** TaskVault API  
+**Architecture Type:** Layered REST API (Request → Middleware Pipeline → Route Handler → Response)
 
 ---
 
-## 1. System Architecture
-All routing, caching, status-code validation, and UI rendering happen inside the browser. The only external communication is a read-only HTTP `GET` request to JSONPlaceholder.
+## 1. System Architecture (Request Lifecycle)
+Every HTTP request travels through Express in a strict top-to-bottom pipeline:
 
 ```text
 +-------------------------------------------------------------------+
-|                   USER (Browser Window)                           |
-|          Clicks links: [ Home ]  [ Users ]  [ User #1 ]           |
+|               CLIENT (Postman / Thunder Client / curl)            |
 +---------------------------------+---------------------------------+
-                                  | Changes URL Hash (#/user/999)
+                                  | HTTP Request (e.g., POST /api/tasks)
+                                  | Header: x-api-key: <secret>
                                   v
 +-------------------------------------------------------------------+
-|                 CLIENT-SIDE ROUTER (handleRoute)                  |
-|          Listens to `hashchange` & reads `location.hash`          |
+|                      MIDDLEWARE PIPELINE                          |
+|  1. express.json()   --> Parses JSON request body                 |
+|  2. requestLogger    --> Logs "[POST] /api/tasks" & calls next()  |
+|  3. apiKeyAuth       --> Compares header vs process.env.API_KEY   |
+|                          (If wrong -> immediately returns 401)    |
 +---------------------------------+---------------------------------+
-                                  | Needs user data
+                                  | Passes Auth (calls next())
                                   v
 +-------------------------------------------------------------------+
-|               PRIVATE CACHE CLOSURE (userCache)                   |
-|        Checks private `cache` object in lexical scope             |
-+----------------+---------------------------------+----------------+
-                 | Cache HIT                       | Cache MISS
-                 | (Instant return)                v
-                 |                 +--------------------------------+
-                 |                 | ASYNC DATA FETCHER (fetch API) |
-                 |                 +---------------+----------------+
-                 |                                 | HTTP GET
-                 |                                 v
-                 |                 +--------------------------------+
-                 |                 |      JSONPlaceholder API       |
-                 |                 |  (/users or /users/:id)        |
-                 |                 +---------------+----------------+
-                 |                                 | HTTP Response
-                 |                                 v
-                 |                 +--------------------------------+
-                 |                 |   HTTP STATUS CODE CHECKER     |
-                 |                 |  200 -> Parse JSON & Cache     |
-                 |                 |  404 -> Throw "Not Found"      |
-                 |                 |  500+ -> Throw "Server Error"  |
-                 |                 +---------------+----------------+
-                 |                                 | Valid Data OR Error
-                 v                                 v
+|                  RESTful ROUTE HANDLERS (/api/tasks)              |
+|  - GET    /api/tasks      --> 200 OK (Returns all tasks)          |
+|  - GET    /api/tasks/:id  --> 200 OK or 404 Not Found             |
+|  - POST   /api/tasks      --> 201 Created or 400 Bad Request      |
+|  - PUT    /api/tasks/:id  --> 200 OK or 404 Not Found             |
+|  - DELETE /api/tasks/:id  --> 204 No Content or 404 Not Found     |
++---------------------------------+---------------------------------+
+                                  | If any unhandled error occurs
+                                  v
 +-------------------------------------------------------------------+
-|                     DOM RENDERER (#app div)                       |
-|      Injects the matching HTML view or status-specific error      |
+|                 GLOBAL ERROR MIDDLEWARE (errorHandler)            |
+|        Catches error & returns 500 Internal Server Error          |
 +-------------------------------------------------------------------+
 ```
 
 ---
 
-## 2. Tech Stack
-* **HTML5 (`index.html`):** Contains the navigation bar (`<a href="#/...">`) and a single empty `<div id="app"></div>` container where views are rendered.
-* **CSS3 (`style.css`):** Simple styling for navigation links, user cards, and error banners.
-* **Vanilla JavaScript (`app.js`):** Handles hoisting startup, closure cache, async API fetching, HTTP status code handling, and hash routing.
+## 2. RESTful API Contract
+| HTTP Method | Endpoint | Auth Required? | Success Status | Error Statuses |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/tasks` | No | `200 OK` | `500` |
+| `GET` | `/api/tasks/:id` | No | `200 OK` | `404 Not Found` |
+| `POST` | `/api/tasks` | Yes (`apiKeyAuth`) | `201 Created` | `400`, `401` |
+| `PUT` | `/api/tasks/:id` | Yes (`apiKeyAuth`) | `200 OK` | `400`, `401`, `404` |
+| `DELETE` | `/api/tasks/:id` | Yes (`apiKeyAuth`) | `204 No Content` | `401`, `404` |
 
 ---
 
-## 3. HTTP Status Code Handling Map
-| Status Code | Category | Meaning in DevList | App Behavior |
-| :--- | :--- | :--- | :--- |
-| **`200 OK`** | `2xx` Success | User(s) found and returned | Parse JSON, save to Closure Cache, render UI |
-| **`400 Bad Request`** | `4xx` Client Error | Malformed request | Do not cache; display client error message |
-| **`404 Not Found`** | `4xx` Client Error | User ID doesn't exist (e.g., `#/user/999`) | Do not cache; display *"User not found (404)"* |
-| **`500–599`** | `5xx` Server Error | JSONPlaceholder server issue | Do not cache; display *"Server error, try again later"* |
+## 3. Secrets & Environment Architecture
+* **`.env` (Local Only — Ignored by Git):** Stores real values (`PORT=3000`, `API_SECRET_KEY=vault_secret_99`).
+* **`.env.example` (Committed to Git):** Stores only the variable names (`PORT=`, `API_SECRET_KEY=`) as a template.
+* **`.gitignore`:** Explicitly blocks `.env` and `node_modules/` from ever entering Git history.
 
 ---
 
-## 4. Route Table
-| URL Hash | View Rendered | Data Needed |
-| :--- | :--- | :--- |
-| `#/` (or empty) | Home Page | None |
-| `#/users` | All Users List | `GET /users` (or from Closure Cache) |
-| `#/user/:id` | Single User Profile | `GET /users/:id` (or from Closure Cache) |
-| Any other hash | 404 Not Found View | None |
-
-## 3. How Data Flows Through the App
-Page Loads: The App Initializer runs immediately (relying on Hoisting) and attaches the router listener.
-
-Route Matches: The Client-Side Router reads the current hash (#/users or #/users/:id).
-
-Cache Check: The app asks the Closure Cache if user data is already stored in memory.
-
-If yes (Cache Hit): It returns the saved data instantly—zero API wait time.
-
-If no (Cache Miss): The Async Data Layer fetches from JSONPlaceholder, saves the response inside the Closure Cache, and returns it.
-
-UI Updates: The view module injects the HTML for either the User List or the User Detail page into the DOM.
+## 4. Git Branching Strategy (GitHub Flow)
+```text
+main       ●-----------------------●-----------------------● (Always stable)
+            \                     / \                     /
+feat/crud    ●---● (PR & Merge) -'   \                   /
+                                      \                 /
+feat/auth                              ●---● (PR) -----'
+```
+1. Create a branch from `main` for one focused task (`git checkout -b feat/auth-middleware`).
+2. Commit small, clear changes.
+3. Push branch and open a Pull Request to `main`.
+4. Review and merge via a merge commit so history stays traceable and easy to revert.

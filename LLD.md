@@ -1,179 +1,195 @@
 # Low-Level Design (LLD)
+**Project Name:** TaskVault API
 
-**Project Name:** DevList — User Directory
+---
 
 ## 1. Folder Structure
-
 ```text
-devlist-user-directory/
-├── index.html   # Nav links + single <div id="app"></div> container
-├── style.css    # Clean card & layout styles
-└── app.js       # All 5 concepts implemented in one easy-to-read file
+taskvault-api/
+├── .env                  # Real secrets (NEVER committed to Git)
+├── .env.example          # Template of required env vars (Committed)
+├── .gitignore            # Ignores .env and node_modules/
+├── middleware/
+│   ├── requestLogger.js  # Logs every incoming request
+│   ├── apiKeyAuth.js     # Checks x-api-key against process.env
+│   └── errorHandler.js   # Global 500 error catcher
+├── routes/
+│   └── tasks.js          # RESTful CRUD endpoints + HTTP status codes
+├── server.js             # Entry point (loads dotenv & mounts middleware)
+└── package.json
 ```
 
-## 2. Core Code Implementation (`app.js`)
+---
 
+## 2. Core Code Implementation
+
+### A. Entry Point & Environment Setup (`server.js`)
 ```javascript
-// ==========================================
-// 1. HOISTING (Top-Down Entry Point)
-// ==========================================
-const API_BASE = "https://jsonplaceholder.typicode.com/users";
-const userCache = createUserCache(); // Works because function declarations are hoisted!
+import dotenv from "dotenv";
+dotenv.config(); // Loads .env variables into process.env BEFORE anything else runs
 
-// Start the app immediately at the top of the file
-initApp();
+import express from "express";
+import requestLogger from "./middleware/requestLogger.js";
+import errorHandler from "./middleware/errorHandler.js";
+import taskRoutes from "./routes/tasks.js";
 
+const app = express();
+const PORT = process.env.PORT || 3000;
 
-// ==========================================
-// 2. CLOSURES (Private In-Memory Cache)
-// ==========================================
-function createUserCache() {
-  // Private variable: cannot be accessed directly from outside
-  const cache = {};
+// 1. Built-in Middleware: Parse JSON bodies
+app.use(express.json());
 
-  return {
-    get(key) {
-      return cache[key];
-    },
-    set(key, data) {
-      cache[key] = data;
-    },
-    has(key) {
-      return key in cache;
-    }
-  };
+// 2. Custom Global Middleware: Log all requests
+app.use(requestLogger);
+
+// 3. RESTful Routes
+app.use("/api/tasks", taskRoutes);
+
+// 4. Global Error-Handling Middleware (MUST be mounted last)
+app.use(errorHandler);
+
+app.listen(PORT, () => {
+  console.log(`TaskVault API running on port ${PORT}`);
+});
+```
+
+### B. Custom Middleware Functions
+```javascript
+// middleware/requestLogger.js
+export default function requestLogger(req, res, next) {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
+  next(); // Pass control to the next middleware/route
 }
 
+// middleware/apiKeyAuth.js
+export default function apiKeyAuth(req, res, next) {
+  const clientKey = req.headers["x-api-key"];
+  const serverSecret = process.env.API_SECRET_KEY;
 
-// ==========================================
-// 3. HTTP STATUS CODE HANDLER
-// ==========================================
-function validateHttpResponse(response) {
-  if (response.status === 200) {
-    return; // 200 OK -> Safe to parse JSON
+  if (!clientKey || clientKey !== serverSecret) {
+    return res.status(401).json({ error: "Unauthorized: Invalid or missing API key" });
   }
-  if (response.status === 404) {
-    throw new Error("404 Not Found: That user does not exist.");
-  }
-  if (response.status >= 400 && response.status < 500) {
-    throw new Error(`Client Error (${response.status}): Invalid request.`);
-  }
-  if (response.status >= 500) {
-    throw new Error(`Server Error (${response.status}): API is currently down. Try again later.`);
-  }
-  if (!response.ok) {
-    throw new Error(`Unexpected HTTP Error (${response.status}).`);
-  }
+  next(); // Authorized -> continue to route handler
 }
 
-
-// ==========================================
-// 4. ASYNC DATA FETCHING FROM API
-// ==========================================
-async function fetchUserData(endpoint = "") {
-  const cacheKey = endpoint || "all_users";
-
-  // Check our Closure Cache first
-  if (userCache.has(cacheKey)) {
-    return userCache.get(cacheKey);
-  }
-
-  const response = await fetch(`${API_BASE}${endpoint}`);
-
-  // Validate HTTP status code BEFORE parsing JSON or caching
-  validateHttpResponse(response);
-
-  const data = await response.json();
-  userCache.set(cacheKey, data); // Only cache valid 200 OK responses!
-  return data;
-}
-
-
-// ==========================================
-// 5. CLIENT-SIDE ROUTING (Hash Router)
-// ==========================================
-function initApp() {
-  window.addEventListener("hashchange", handleRoute);
-  handleRoute(); // Render the initial route when page first opens
-}
-
-async function handleRoute() {
-  const app = document.getElementById("app");
-  const hash = window.location.hash || "#/";
-
-  if (hash === "#/") {
-    app.innerHTML = `<h1>Welcome to DevList</h1><p>Click "Users" to load the directory.</p>`;
-    return;
-  }
-
-  if (hash === "#/users") {
-    app.innerHTML = `<p>Loading users...</p>`;
-    try {
-      const users = await fetchUserData();
-      app.innerHTML = users
-        .map((u) => `<div class="card"><a href="#/user/${u.id}">${u.name}</a></div>`)
-        .join("");
-    } catch (err) {
-      app.innerHTML = `<p class="error">${err.message}</p>`;
-    }
-    return;
-  }
-
-  if (hash.startsWith("#/user/")) {
-    const id = hash.split("/")[2];
-    app.innerHTML = `<p>Loading profile...</p>`;
-    try {
-      const user = await fetchUserData(`/${id}`);
-      app.innerHTML = `
-        <a href="#/users">← Back to Users</a>
-        <h2>${user.name}</h2>
-        <p>Email: ${user.email}</p>
-        <p>Company: ${user.company.name}</p>
-      `;
-    } catch (err) {
-      app.innerHTML = `<p class="error">${err.message}</p><a href="#/users">← Back to Users</a>`;
-    }
-    return;
-  }
-
-  app.innerHTML = `<h2>404 - Page Not Found</h2><a href="#/">Go Home</a>`;
+// middleware/errorHandler.js
+export default function errorHandler(err, req, res, next) {
+  console.error("Unhandled Error:", err.message);
+  res.status(500).json({ error: "Internal Server Error" });
 }
 ```
 
-## 3. Function-by-Function Viva Explanation
+### C. RESTful Endpoints & HTTP Status Codes (`routes/tasks.js`)
+```javascript
+import express from "express";
+import apiKeyAuth from "../middleware/apiKeyAuth.js";
 
-### 1. `initApp()` *(Demonstrates Hoisting)*
-* **How it works:** Attaches a `hashchange` event listener to `window` and calls `handleRoute()` once so the initial page loads. It is called at the top of `app.js` before its `function initApp()` declaration.
-* **Why it is needed:** It boots up the router and lets us write clean, top-down readable code using JavaScript's function hoisting.
-* **Why other functions/approaches can't be used instead:** If we wrote `const initApp = () => { ... }` and called it at the top, JavaScript would throw a **`ReferenceError` (Temporal Dead Zone)** because `const` variables are not initialized during hoisting.
+const router = express.Router();
 
-### 2. `createUserCache()` *(Demonstrates Closures)*
-* **How it works:** Declares a local `const cache = {}` object and returns three inner methods (`get`, `set`, `has`). Even after `createUserCache()` finishes running, those inner methods "remember" and keep access to `cache` via **lexical scoping**.
-* **Why it is needed:** It prevents unnecessary repeat API calls to JSONPlaceholder while keeping `cache` **private** (encapsulated).
-* **Why other functions/approaches can't be used instead:** A plain global variable (`window.cache = {}`) can be accidentally overwritten or deleted by any code in the app. A closure protects the data.
+// Simple in-memory store
+let tasks = [
+  { id: 1, title: "Learn RESTful Design", completed: true },
+  { id: 2, title: "Practice Viva Questions", completed: false }
+];
 
-### 3. `validateHttpResponse(response)` *(Demonstrates HTTP Status Codes Used Correctly)*
-* **How it works:** Checks `response.status` right after `fetch()` resolves. If it is `200`, it lets execution continue. If it is `404`, `4xx`, or `5xx`, it throws a clear, status-specific `Error`.
-* **Why it is needed:** `fetch()` **only rejects on network failures** (like no internet). If the API returns `404 Not Found` (e.g., `#/user/999`) or `500 Server Error`, `fetch()` still resolves normally! Without this function, our app would try to render an empty `{}` object as a user profile and even save that broken data into our Closure Cache.
-* **Why other functions/approaches can't be used instead:**
-  * **Why not just rely on `try/catch` around `fetch()`?** Because `try/catch` alone will **not** catch HTTP `404` or `500` errors from `fetch()`. You must manually inspect `response.status` or `response.ok` and `throw` an error.
-  * **Why not only check `if (!response.ok)`?** `response.ok` only tells you *true* (`200–299`) or *false*. Checking specific `response.status` codes (`404` vs `500`) lets you tell the user *why* it failed—whether the user ID doesn't exist (`404`) or the server is down (`500`).
+// GET /api/tasks -> 200 OK
+router.get("/", (req, res) => {
+  res.status(200).json(tasks);
+});
 
-### 4. `fetchUserData(endpoint)` *(Demonstrates Async Data Fetching)*
-* **How it works:** Checks `userCache` first. If not cached, it uses `await fetch(...)`, calls `validateHttpResponse(response)`, parses the JSON with `await response.json()`, saves it to the cache, and returns it.
-* **Why it is needed:** Network requests take time. `async/await` lets the browser stay responsive while waiting for JSONPlaceholder to reply.
-* **Why other functions/approaches can't be used instead:** Synchronous `XMLHttpRequest` freezes the entire browser tab and is deprecated.
+// GET /api/tasks/:id -> 200 OK or 404 Not Found
+router.get("/:id", (req, res) => {
+  const task = tasks.find((t) => t.id === Number(req.params.id));
+  if (!task) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+  res.status(200).json(task);
+});
 
-### 5. `handleRoute()` *(Demonstrates Client-Side Routing)*
-* **How it works:** Reads `window.location.hash` (e.g., `#/users` or `#/user/2`), matches it against our routes, fetches data if needed, and updates `document.getElementById("app").innerHTML`.
-* **Why it is needed:** Switches between views smoothly without reloading the browser page, which keeps our in-memory `userCache` closure alive.
-* **Why other functions/approaches can't be used instead:** Normal `<a href="/users.html">` links trigger a full page reload, wiping out `userCache`. `history.pushState` causes 404 errors on refresh in a pure local frontend setup without a server.
+// POST /api/tasks -> 201 Created or 400 Bad Request (Protected)
+router.post("/", apiKeyAuth, (req, res) => {
+  const { title } = req.body;
+  if (!title || !title.trim()) {
+    return res.status(400).json({ error: "Bad Request: 'title' is required" });
+  }
+
+  const newTask = { id: Date.now(), title: title.trim(), completed: false };
+  tasks.push(newTask);
+  res.status(201).json(newTask);
+});
+
+// PUT /api/tasks/:id -> 200 OK, 400, or 404 (Protected)
+router.put("/:id", apiKeyAuth, (req, res) => {
+  const task = tasks.find((t) => t.id === Number(req.params.id));
+  if (!task) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  const { title, completed } = req.body;
+  if (title !== undefined) task.title = title.trim();
+  if (completed !== undefined) task.completed = Boolean(completed);
+
+  res.status(200).json(task);
+});
+
+// DELETE /api/tasks/:id -> 204 No Content or 404 (Protected)
+router.delete("/:id", apiKeyAuth, (req, res) => {
+  const index = tasks.findIndex((t) => t.id === Number(req.params.id));
+  if (index === -1) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  tasks.splice(index, 1);
+  res.status(204).send(); // 204 must not send a JSON body
+});
+
+export default router;
+```
+
+---
+
+## 3. Function-by-Function Deep Dive (Viva Guide)
+
+### 1. `dotenv.config()` *(Environment Variables & Secrets)*
+* **How it works:** Reads the local `.env` file and attaches every key-value pair to Node's `process.env` object.
+* **Why it is needed:** Keeps secrets (`API_SECRET_KEY`) and environment settings (`PORT`) completely separate from our source code.
+* **Why other approaches can't be used instead:** Hardcoding `const API_SECRET_KEY = "secret123"` directly in `server.js` exposes your secret to anyone who sees your GitHub repo. Using a plain `config.js` file committed to Git has the exact same security leak.
+
+### 2. `express.json()` *(Built-in Middleware)*
+* **How it works:** Intercepts incoming requests with `Content-Type: application/json`, parses the raw JSON stream into a JavaScript object, and attaches it to `req.body`.
+* **Why it is needed:** Without it, `req.body` is `undefined`, so `POST` and `PUT` routes cannot read the task `title`.
+* **Why other functions can't be used instead:** Manually listening to `req.on("data")` and calling `JSON.parse()` inside every single route would duplicate boilerplate code and crash the server if malformed JSON is sent.
+
+### 3. `requestLogger(req, res, next)` *(Custom Global Middleware)*
+* **How it works:** Prints the timestamp, HTTP method, and URL for every request, then calls `next()` to hand control to the next function in the pipeline.
+* **Why it is needed:** Gives us centralized visibility into all API traffic in one place.
+* **Why other functions can't be used instead:** Putting `console.log()` inside every individual route handler violates DRY (Don't Repeat Yourself). Also, if you forget to call `next()`, the request hangs forever and times out.
+
+### 4. `apiKeyAuth(req, res, next)` *(Route-Level Middleware)*
+* **How it works:** Reads `req.headers["x-api-key"]` and compares it to `process.env.API_SECRET_KEY`. If it doesn't match, it immediately stops the request with `401 Unauthorized`. If it matches, it calls `next()`.
+* **Why it is needed:** Protects write operations (`POST`, `PUT`, `DELETE`) while leaving read operations (`GET`) public.
+* **Why other functions can't be used instead:**
+  * **Why not mount it globally with `app.use(apiKeyAuth)`?** Because then even public `GET /api/tasks` requests would be blocked.
+  * **Why not return `404` or `400` instead of `401`?** Because `401 Unauthorized` specifically tells the client that authentication failed—`400` means bad input, and `404` means resource not found.
+
+### 5. `errorHandler(err, req, res, next)` *(Global Error Middleware)*
+* **How it works:** Express automatically routes any thrown error (or `next(err)`) to this 4-parameter function, which logs the error and sends a clean `500 Internal Server Error` JSON response.
+* **Why it is needed:** Prevents the server from crashing or leaking raw stack traces to the client.
+* **Why other functions can't be used instead:** A normal 3-parameter middleware `(req, res, next)` will **not** be recognized by Express as an error handler. Express specifically checks for all **4 parameters** `(err, req, res, next)` and requires it to be mounted *after* all routes.
+
+### 6. `res.status(204).send()` in `DELETE /api/tasks/:id` *(HTTP Status Codes)*
+* **How it works:** Deletes the task from the array and sends an empty response with status `204 No Content`.
+* **Why it is needed:** Tells the client *"The deletion succeeded, and there is no data left to return."*
+* **Why other functions can't be used instead:** Using `res.status(204).json({ message: "Deleted" })` violates the HTTP specification—`204` responses are strictly forbidden from having a response body, so clients ignore or drop it. Using `200 OK` works only if you intentionally return a confirmation body, whereas `204` is the clean REST standard for deletions.
+
+---
 
 ## 4. Quick Viva Q&A
-
-* **Q1: Why doesn't `try/catch` automatically catch a `404` error when using `fetch()`?**
-  * *Answer:* Because in the Fetch API, a `404` or `500` is still a valid HTTP response from the server, so the Promise **resolves**. `fetch()` only rejects on actual network failures (like offline mode or DNS failure). That's why we check `response.status` inside `validateHttpResponse()`.
-* **Q2: What is the difference between `4xx` and `5xx` status codes?**
-  * *Answer:* `4xx` (like `400`, `404`) means a **client-side error**—the request was bad or the requested user doesn't exist. `5xx` (like `500`, `503`) means a **server-side error**—the request was fine, but the API server failed.
-* **Q3: Why do we call `validateHttpResponse(response)` *before* `userCache.set()`?**
-  * *Answer:* So we never cache broken or empty error responses (like a `404` `{}` object). Only valid `200 OK` data gets saved in the Closure Cache.
+* **Q1: Why did you use `/api/tasks` instead of `/api/getTasks` or `/api/createTask`?**
+  * *Answer:* In RESTful design, URLs should represent **resources (nouns)**, and HTTP methods (`GET`, `POST`, `PUT`, `DELETE`) should represent the **actions (verbs)**.
+* **Q2: What happens if you forget to call `next()` in a middleware?**
+  * *Answer:* The request gets stuck inside that middleware and never reaches the route handler—the client will eventually time out.
+* **Q3: Why do we commit `.env.example` to Git if `.env` is ignored?**
+  * *Answer:* `.env` has real secrets so it stays in `.gitignore`. `.env.example` only has the variable names (e.g., `API_SECRET_KEY=`) so teammates know what to put in their own local `.env` file.
+* **Q4: Why use a Feature Branch workflow instead of pushing directly to `main`?**
+  * *Answer:* It keeps `main` always stable and deployable, allows code review via Pull Requests, and makes it easy to revert a broken feature cleanly via its merge commit.
