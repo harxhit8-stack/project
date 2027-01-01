@@ -1,73 +1,49 @@
 # High-Level Design (HLD)
-**Project Name:** TaskVault API  
-**Architecture Type:** Layered REST API (Request → Middleware Pipeline → Route Handler → Response)
+**Project Name:** NoteNest  
+**Architecture Type:** Client-Side Single Page Application (React SPA)
 
 ---
 
-## 1. System Architecture (Request Lifecycle)
-Every HTTP request travels through Express in a strict top-to-bottom pipeline:
+## 1. Component Composition & Architecture Tree
+Instead of building one giant `App.jsx`, the UI is composed from small, focused components nested inside reusable wrappers (`Layout` and `Card`):
 
 ```text
-+-------------------------------------------------------------------+
-|               CLIENT (Postman / Thunder Client / curl)            |
-+---------------------------------+---------------------------------+
-                                  | HTTP Request (e.g., POST /api/tasks)
-                                  | Header: x-api-key: <secret>
-                                  v
-+-------------------------------------------------------------------+
-|                      MIDDLEWARE PIPELINE                          |
-|  1. express.json()   --> Parses JSON request body                 |
-|  2. requestLogger    --> Logs "[POST] /api/tasks" & calls next()  |
-|  3. apiKeyAuth       --> Compares header vs process.env.API_KEY   |
-|                          (If wrong -> immediately returns 401)    |
-+---------------------------------+---------------------------------+
-                                  | Passes Auth (calls next())
-                                  v
-+-------------------------------------------------------------------+
-|                  RESTful ROUTE HANDLERS (/api/tasks)              |
-|  - GET    /api/tasks      --> 200 OK (Returns all tasks)          |
-|  - GET    /api/tasks/:id  --> 200 OK or 404 Not Found             |
-|  - POST   /api/tasks      --> 201 Created or 400 Bad Request      |
-|  - PUT    /api/tasks/:id  --> 200 OK or 404 Not Found             |
-|  - DELETE /api/tasks/:id  --> 204 No Content or 404 Not Found     |
-+---------------------------------+---------------------------------+
-                                  | If any unhandled error occurs
-                                  v
-+-------------------------------------------------------------------+
-|                 GLOBAL ERROR MIDDLEWARE (errorHandler)            |
-|        Catches error & returns 500 Internal Server Error          |
-+-------------------------------------------------------------------+
+App.jsx  (Holds shared `notes` state via useState + runs useEffect side effects)
+ └── <BrowserRouter>  (Enables Client-Side Routing)
+      └── <Layout>    (Composition Wrapper: renders Navbar + {props.children})
+           └── <Routes>
+                ├── Route "/"         --> <HomePage notes={notes} />
+                │                          └── Maps over notes -> <Card> (Composition)
+                ├── Route "/add"      --> <AddNotePage onAddNote={addNote} />
+                │                          └── Wraps form in <Card> (Composition)
+                └── Route "/note/:id" --> <NoteDetailPage notes={notes} />
+                                           └── Wraps note in <Card> (Composition)
 ```
 
 ---
 
-## 2. RESTful API Contract
-| HTTP Method | Endpoint | Auth Required? | Success Status | Error Statuses |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/tasks` | No | `200 OK` | `500` |
-| `GET` | `/api/tasks/:id` | No | `200 OK` | `404 Not Found` |
-| `POST` | `/api/tasks` | Yes (`apiKeyAuth`) | `201 Created` | `400`, `401` |
-| `PUT` | `/api/tasks/:id` | Yes (`apiKeyAuth`) | `200 OK` | `400`, `401`, `404` |
-| `DELETE` | `/api/tasks/:id` | Yes (`apiKeyAuth`) | `204 No Content` | `401`, `404` |
+## 2. Data Flow (Unidirectional / Top-Down)
+1. **State Lifted Up:** `App.jsx` owns the `notes` state because all three routes (`HomePage`, `AddNotePage`, `NoteDetailPage`) need access to it.
+2. **Props Down:** `App.jsx` passes `notes` down to `HomePage` and `NoteDetailPage`, and passes an `addNote` callback function down to `AddNotePage`.
+3. **Events Up:** When a user submits a new note in `AddNotePage`, it calls `onAddNote(newNote)`. `App.jsx` updates `notes` via `setNotes(...)`.
+4. **Side Effect Triggered:** Because `notes` changed, `useEffect` in `App.jsx` runs automatically to save the new list to `localStorage` and update `document.title`.
 
 ---
 
-## 3. Secrets & Environment Architecture
-* **`.env` (Local Only — Ignored by Git):** Stores real values (`PORT=3000`, `API_SECRET_KEY=vault_secret_99`).
-* **`.env.example` (Committed to Git):** Stores only the variable names (`PORT=`, `API_SECRET_KEY=`) as a template.
-* **`.gitignore`:** Explicitly blocks `.env` and `node_modules/` from ever entering Git history.
+## 3. Route Table
+| URL Path | Component Rendered | Purpose |
+| :--- | :--- | :--- |
+| `/` | `HomePage` | Lists all notes with links to each note's detail page |
+| `/add` | `AddNotePage` | Controlled form to create a new note and redirect to `/` |
+| `/note/:id` | `NoteDetailPage` | Reads `:id` via `useParams()` and shows that specific note |
+| `*` | Fallback View | Shows a simple "404 - Page Not Found" message with a link Home |
 
 ---
 
-## 4. Git Branching Strategy (GitHub Flow)
-```text
-main       ●-----------------------●-----------------------● (Always stable)
-            \                     / \                     /
-feat/crud    ●---● (PR & Merge) -'   \                   /
-                                      \                 /
-feat/auth                              ●---● (PR) -----'
-```
-1. Create a branch from `main` for one focused task (`git checkout -b feat/auth-middleware`).
-2. Commit small, clear changes.
-3. Push branch and open a Pull Request to `main`.
-4. Review and merge via a merge commit so history stays traceable and easy to revert.
+## 4. Concept-to-Architecture Mapping (Viva Quick Reference)
+| Concept | Where It Lives | Why It Is Used There |
+| :--- | :--- | :--- |
+| **Component Composition** | `Layout.jsx`, `Card.jsx` | Reuses layout and styling across all pages using `{children}` |
+| **`useState`** | `App.jsx`, `AddNotePage.jsx` | Manages the notes list and form inputs so the UI re-renders automatically |
+| **`useEffect`** | `App.jsx` | Syncs `notes` to `localStorage` and updates `document.title` when `notes` changes |
+| **Client-Side Routing** | `App.jsx`, `Navbar.jsx`, `NoteDetailPage.jsx` | Switches views via URL without reloading the browser |
