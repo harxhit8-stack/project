@@ -1,49 +1,69 @@
 # High-Level Design (HLD)
-**Project Name:** NoteNest  
-**Architecture Type:** Client-Side Single Page Application (React SPA)
+**Project Name:** ShopGrid  
+**Architecture Type:** Dual-Database Backend (Polyglot Persistence)
 
 ---
 
-## 1. Component Composition & Architecture Tree
-Instead of building one giant `App.jsx`, the UI is composed from small, focused components nested inside reusable wrappers (`Layout` and `Card`):
-
+## 1. System Architecture
 ```text
-App.jsx  (Holds shared `notes` state via useState + runs useEffect side effects)
- └── <BrowserRouter>  (Enables Client-Side Routing)
-      └── <Layout>    (Composition Wrapper: renders Navbar + {props.children})
-           └── <Routes>
-                ├── Route "/"         --> <HomePage notes={notes} />
-                │                          └── Maps over notes -> <Card> (Composition)
-                ├── Route "/add"      --> <AddNotePage onAddNote={addNote} />
-                │                          └── Wraps form in <Card> (Composition)
-                └── Route "/note/:id" --> <NoteDetailPage notes={notes} />
-                                           └── Wraps note in <Card> (Composition)
++-------------------------------------------------------------------+
+|                   NODE.JS APPLICATION (Backend)                   |
+|        (Order Service -> SQL)      (Review Service -> NoSQL)      |
++-----------------+-------------------------------+-----------------+
+                  |                               |
+                  v                               v
++---------------------------------+ +-------------------------------+
+|    POSTGRESQL (SQL Database)    | |   MONGODB (NoSQL Database)    |
+|  Strict Tables + PK/FK + JOINs  | |  Flexible Documents + CRUD    |
+|                                 | |                               |
+|  [users] (PK: id)               | |  [reviews collection]         |
+|     ^                           | |   - productId (ref Postgres)  |
+|     | FK: user_id               | |   - userId    (ref Postgres)  |
+|  [orders] (PK: id)              | |   - rating (1-5)              |
+|     | FK: product_id            | |   - comment                   |
+|     v                           | |   - tags: ["fast", "durable"] |
+|  [products] (PK: id)            | |   - replies: [{ text, date }] |
++---------------------------------+ +-------------------------------+
 ```
 
 ---
 
-## 2. Data Flow (Unidirectional / Top-Down)
-1. **State Lifted Up:** `App.jsx` owns the `notes` state because all three routes (`HomePage`, `AddNotePage`, `NoteDetailPage`) need access to it.
-2. **Props Down:** `App.jsx` passes `notes` down to `HomePage` and `NoteDetailPage`, and passes an `addNote` callback function down to `AddNotePage`.
-3. **Events Up:** When a user submits a new note in `AddNotePage`, it calls `onAddNote(newNote)`. `App.jsx` updates `notes` via `setNotes(...)`.
-4. **Side Effect Triggered:** Because `notes` changed, `useEffect` in `App.jsx` runs automatically to save the new list to `localStorage` and update `document.title`.
+## 2. Why Two Databases? (Viva Goldmine)
+| Data Type | Database Chosen | Why This Database Fits Best |
+| :--- | :--- | :--- |
+| **Users, Products, Orders** | **PostgreSQL (SQL)** | Fixed structure, strict relationships (PK/FK), and multi-table reporting via `JOIN`s. |
+| **Product Reviews & Replies** | **MongoDB (NoSQL)** | Flexible fields (tags, optional replies), nested sub-documents, and fast single-query reads/writes. |
 
 ---
 
-## 3. Route Table
-| URL Path | Component Rendered | Purpose |
-| :--- | :--- | :--- |
-| `/` | `HomePage` | Lists all notes with links to each note's detail page |
-| `/add` | `AddNotePage` | Controlled form to create a new note and redirect to `/` |
-| `/note/:id` | `NoteDetailPage` | Reads `:id` via `useParams()` and shows that specific note |
-| `*` | Fallback View | Shows a simple "404 - Page Not Found" message with a link Home |
+## 3. Relational Schema Diagram (PostgreSQL)
+```text
+users                    orders                      products
++------------+           +----------------+          +-------------+
+| id (PK)    |<----------| user_id (FK)   |          | id (PK)     |
+| name       |   1 : N   | product_id (FK)|--------->| name        |
+| email      |           | id (PK)        |  N : 1   | price       |
++------------+           | quantity       |          +-------------+
+                         +----------------+
+```
+* **1 : N (One-to-Many):** One user can place many orders (`users.id` → `orders.user_id`).
+* **1 : N (One-to-Many):** One product can appear in many orders (`products.id` → `orders.product_id`).
 
 ---
 
-## 4. Concept-to-Architecture Mapping (Viva Quick Reference)
-| Concept | Where It Lives | Why It Is Used There |
-| :--- | :--- | :--- |
-| **Component Composition** | `Layout.jsx`, `Card.jsx` | Reuses layout and styling across all pages using `{children}` |
-| **`useState`** | `App.jsx`, `AddNotePage.jsx` | Manages the notes list and form inputs so the UI re-renders automatically |
-| **`useEffect`** | `App.jsx` | Syncs `notes` to `localStorage` and updates `document.title` when `notes` changes |
-| **Client-Side Routing** | `App.jsx`, `Navbar.jsx`, `NoteDetailPage.jsx` | Switches views via URL without reloading the browser |
+## 4. Document Model (MongoDB — `reviews` Collection)
+```json
+{
+  "_id": "65a1f2c9...",
+  "productId": 101,
+  "userId": 1,
+  "rating": 5,
+  "comment": "Amazing battery life!",
+  "tags": ["wireless", "value-for-money"],
+  "replies": [
+    { "author": "Seller", "text": "Thank you for your feedback!" }
+  ],
+  "createdAt": "2026-01-01T10:00:00Z"
+}
+```
+* **Embedding vs. Referencing:** `replies` are **embedded** directly inside the review document because they are always displayed together with that review.

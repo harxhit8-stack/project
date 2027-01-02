@@ -1,186 +1,160 @@
 # Low-Level Design (LLD)
-**Project Name:** NoteNest
+**Project Name:** ShopGrid
 
 ---
 
 ## 1. Folder Structure
 ```text
-notenest/
-├── src/
-│   ├── components/
-│   │   ├── Layout.jsx        # Composition wrapper (Navbar + {children})
-│   │   └── Card.jsx          # Reusable styled box ({children})
-│   ├── pages/
-│   │   ├── HomePage.jsx      # Displays list of notes
-│   │   ├── AddNotePage.jsx   # Form with local useState + useNavigate()
-│   │   └── NoteDetailPage.jsx# Reads URL :id with useParams()
-│   ├── App.jsx               # Root state (useState), side effects (useEffect), Routes
-│   └── main.jsx              # Entry point
+shopgrid/
+├── sql/
+│   ├── schema.sql        # PostgreSQL tables with PK/FK constraints
+│   └── queries.sql       # INNER JOIN and LEFT JOIN queries
+├── mongo/
+│   ├── reviewModel.js    # Mongoose schema modeling (embedded replies & validation)
+│   └── reviewCrud.js     # Create, Read, Update, Delete functions
 └── package.json
 ```
 
 ---
 
-## 2. Core Code Implementation
+## 2. PostgreSQL Implementation
 
-### A. Component Composition (`Layout.jsx` & `Card.jsx`)
-```jsx
-// components/Layout.jsx
-import { Link } from "react-router-dom";
+### A. Relational Schema with PK/FK (`sql/schema.sql`)
+```sql
+-- 1. Users Table (Parent)
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) UNIQUE NOT NULL
+);
 
-export default function Layout({ children }) {
-  return (
-    <div className="app-shell">
-      <nav className="navbar">
-        <Link to="/">NoteNest</Link>
-        <Link to="/add">+ Add Note</Link>
-      </nav>
-      <main className="content">{children}</main>
-    </div>
-  );
-}
+-- 2. Products Table (Parent)
+CREATE TABLE products (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  price NUMERIC(10, 2) NOT NULL CHECK (price >= 0)
+);
 
-// components/Card.jsx
-export default function Card({ children }) {
-  return <div className="card-box">{children}</div>;
-}
+-- 3. Orders Table (Child — links users & products via Foreign Keys)
+CREATE TABLE orders (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id INT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+  quantity INT NOT NULL CHECK (quantity > 0)
+);
 ```
 
-### B. State, Side Effects & Routing (`App.jsx`)
-```jsx
-import { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Layout from "./components/Layout";
-import HomePage from "./pages/HomePage";
-import AddNotePage from "./pages/AddNotePage";
-import NoteDetailPage from "./pages/NoteDetailPage";
+### B. SQL JOIN Queries (`sql/queries.sql`)
+```sql
+-- INNER JOIN: Returns only users who HAVE placed an order, with product details
+SELECT 
+  orders.id AS order_id,
+  users.name AS customer_name,
+  products.name AS product_name,
+  orders.quantity,
+  (orders.quantity * products.price) AS total_amount
+FROM orders
+INNER JOIN users ON orders.user_id = users.id
+INNER JOIN products ON orders.product_id = products.id;
 
-export default function App() {
-  // 1. useState with lazy initializer to load saved notes once
-  const [notes, setNotes] = useState(() => {
-    const saved = localStorage.getItem("notenest_notes");
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  // 2. useEffect: Side effects synced to [notes]
-  useEffect(() => {
-    localStorage.setItem("notenest_notes", JSON.stringify(notes));
-    document.title = `NoteNest (${notes.length} Notes)`;
-  }, [notes]);
-
-  const addNote = (newNote) => {
-    setNotes((prevNotes) => [newNote, ...prevNotes]);
-  };
-
-  // 3. Client-Side Routing + Component Composition
-  return (
-    <BrowserRouter>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<HomePage notes={notes} />} />
-          <Route path="/add" element={<AddNotePage onAddNote={addNote} />} />
-          <Route path="/note/:id" element={<NoteDetailPage notes={notes} />} />
-        </Routes>
-      </Layout>
-    </BrowserRouter>
-  );
-}
+-- LEFT JOIN: Returns ALL users, even those with NO orders yet (order_id will be NULL)
+SELECT 
+  users.name AS customer_name,
+  orders.id AS order_id
+FROM users
+LEFT JOIN orders ON users.id = orders.user_id;
 ```
 
-### C. Local State & Programmatic Navigation (`AddNotePage.jsx`)
-```jsx
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import Card from "../components/Card";
+---
 
-export default function AddNotePage({ onAddNote }) {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const navigate = useNavigate();
+## 3. MongoDB Implementation
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!title.trim()) return;
+### A. Schema Modeling (`mongo/reviewModel.js`)
+```javascript
+import mongoose from "mongoose";
 
-    onAddNote({ id: String(Date.now()), title, body });
-    navigate("/"); // Redirect to Home without page reload
-  };
+// Embedded sub-document schema for replies
+const replySchema = new mongoose.Schema({
+  author: { type: String, required: true },
+  text: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now }
+});
 
-  return (
-    <Card>
-      <form onSubmit={handleSubmit}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" />
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write note..." />
-        <button type="submit">Save Note</button>
-      </form>
-    </Card>
-  );
-}
+// Main Review Schema
+const reviewSchema = new mongoose.Schema(
+  {
+    productId: { type: Number, required: true }, // Links to Postgres products.id
+    userId: { type: Number, required: true },    // Links to Postgres users.id
+    rating: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, required: true, trim: true },
+    tags: { type: [String], default: [] },       // Flexible array
+    replies: { type: [replySchema], default: [] } // Embedded sub-documents
+  },
+  { timestamps: true }
+);
+
+export const Review = mongoose.model("Review", reviewSchema);
 ```
 
-### D. Dynamic Route Parameters (`NoteDetailPage.jsx`)
-```jsx
-import { useParams, Link } from "react-router-dom";
-import Card from "../components/Card";
+### B. CRUD Operations (`mongo/reviewCrud.js`)
+```javascript
+import { Review } from "./reviewModel.js";
 
-export default function NoteDetailPage({ notes }) {
-  const { id } = useParams();
-  const note = notes.find((n) => n.id === id);
+// CREATE: Add a new review
+export async function createReview(data) {
+  return await Review.create(data);
+}
 
-  if (!note) return <Card><p>Note not found.</p><Link to="/">Go Back</Link></Card>;
+// READ: Get all reviews for a specific product
+export async function getReviewsByProduct(productId) {
+  return await Review.find({ productId }).sort({ createdAt: -1 });
+}
 
-  return (
-    <Card>
-      <h2>{note.title}</h2>
-      <p>{note.body}</p>
-      <Link to="/">← Back to All Notes</Link>
-    </Card>
+// UPDATE: Edit a review's rating/comment and return the updated document
+export async function updateReview(reviewId, updates) {
+  return await Review.findByIdAndUpdate(
+    reviewId,
+    updates,
+    { new: true, runValidators: true }
   );
+}
+
+// DELETE: Remove a review by ID
+export async function deleteReview(reviewId) {
+  return await Review.findByIdAndDelete(reviewId);
 }
 ```
 
 ---
 
-## 3. Function & Hook Deep Dive (Why This Function, Not Another?)
+## 4. Function & Constraint Deep Dive (Why This, Not Another?)
 
-### 1. `useState` & `setNotes((prev) => ...)` *(State Management)*
-* **How it works:** Holds reactive data (`notes`, `title`, `body`) and tells React to re-render the UI whenever the setter function is called.
-* **Why it is needed:** React only updates the screen when state or props change. Using the functional updater `prevNotes => [newNote, ...prevNotes]` ensures we always build on the latest state without mutating the original array.
-* **Why other approaches can't be used instead:**
-  * **Why not a normal `let notes = []` variable?** Changing a normal variable does **not** trigger a React re-render, and the variable gets reset back to `[]` on every re-render.
-  * **Why not `notes.push(newNote)`?** `.push()` mutates the existing array in place. React compares state by reference—if the array reference stays the same, React thinks nothing changed and skips re-rendering.
+### 1. `PRIMARY KEY` & `FOREIGN KEY` (`REFERENCES users(id)`)
+* **How it works:** `PRIMARY KEY` uniquely identifies each row in a table (`users.id`). `FOREIGN KEY` enforces that `orders.user_id` must match an existing `id` in `users`.
+* **Why it is needed:** Guarantees **referential integrity**—you cannot create an order for a user ID that doesn't exist.
+* **Why not just store plain `INT` columns without `FOREIGN KEY`?** Without an FK constraint, the database would silently accept invalid IDs (like `user_id = 9999`), creating "orphan" orders and broken reports.
 
-### 2. `useEffect(..., [notes])` *(Side Effects)*
-* **How it works:** Runs after React finishes painting the UI, and only re-runs when the `notes` dependency changes.
-* **Why it is needed:** Writing to `localStorage` and changing `document.title` are **side effects** (interacting with the browser outside React's component tree).
-* **Why other approaches can't be used instead:**
-  * **Why not put `localStorage.setItem()` directly inside the component body (during render)?** Rendering must stay pure and fast. Running side effects directly in render causes them to fire unnecessarily on every single render and can cause bugs in React Strict Mode.
-  * **Why not omit the `[notes]` dependency array?** Without `[notes]`, `useEffect` would run after *every* render—even when unrelated UI updates happen. With `[]` (empty array), it would only run once on mount and never save newly added notes.
+### 2. `INNER JOIN` vs. `LEFT JOIN`
+* **How they work:** `INNER JOIN` matches rows that exist in **both** tables. `LEFT JOIN` keeps **every row from the left table** (`users`) and fills missing matches from the right table (`orders`) with `NULL`.
+* **Why not use `INNER JOIN` for the "All Customers" report?** Because `INNER JOIN` silently drops new users who haven't placed an order yet. You need `LEFT JOIN` to see them.
 
-### 3. `Layout({ children })` & `Card({ children })` *(Component Composition)*
-* **How it works:** Uses React's built-in `children` prop so any JSX placed between `<Card>...</Card>` is automatically rendered inside the styled container.
-* **Why it is needed:** Eliminates duplicated layout and styling code across `HomePage`, `AddNotePage`, and `NoteDetailPage`.
-* **Why other approaches can't be used instead:**
-  * **Why not copy-paste the Navbar into every page?** If you need to add a new nav link later, you would have to edit every page file manually.
-  * **Why not JavaScript class inheritance (`class HomePage extends Layout`)?** React strongly favors **composition over inheritance** because UI components combine in flexible ways that rigid class hierarchies make hard to maintain.
+### 3. Embedded `replySchema` inside `reviewSchema` *(MongoDB Schema Modeling)*
+* **How it works:** Replies are stored directly inside the parent `Review` document as an array of sub-documents.
+* **Why it is needed:** Loading a review and all its replies takes **one single database read**—no extra lookup or join needed.
+* **Why not always embed everything?** If a product had millions of reviews, embedding all reviews inside a `Product` document would hit MongoDB's **16 MB document size limit**. That's why `reviews` is its own collection referencing `productId`.
 
-### 4. `<Link to="...">` & `useNavigate()` *(Client-Side Routing)*
-* **How it works:** `<Link>` intercepts clicks and updates the browser URL via the History API so React Router swaps the component instantly. `useNavigate()` does the same thing programmatically after a form submits.
-* **Why it is needed:** Keeps navigation instant and preserves our in-memory React state.
-* **Why other functions/tags can't be used instead:**
-  * **Why not a standard HTML `<a href="/add">` tag or `window.location.href = "/"`?** Both force a **full browser page reload**, which destroys the React component tree and resets the entire JavaScript runtime.
-
-### 5. `useParams()` *(Dynamic Routing)*
-* **How it works:** Extracts dynamic segments (like `:id` from `/note/1700123`) directly from the active route.
-* **Why it is needed:** Allows a single `NoteDetailPage` component to display *any* note dynamically.
-* **Why other approaches can't be used instead:** Manually parsing `window.location.pathname.split("/")[2]` is fragile, doesn't automatically re-render when the route changes, and breaks if your base path changes.
+### 4. `findByIdAndUpdate(id, updates, { new: true, runValidators: true })`
+* **How it works:** Finds a review by `_id`, applies the updates, re-runs schema rules (like `rating` 1–5), and returns the **updated** document.
+* **Why those options matter:**
+  * Without `{ new: true }`, Mongoose returns the **old** document before the update.
+  * Without `{ runValidators: true }`, Mongoose skips schema validation on updates—meaning someone could update `rating` to `99`.
 
 ---
 
-## 4. Quick Viva Q&A
-* **Q1: Why did you pass a function `() => ...` inside `useState` in `App.jsx`?**
-  * *Answer:* That's a **lazy initializer**. It ensures `localStorage.getItem()` runs only **once** when the app first loads, instead of reading from `localStorage` on every re-render.
-* **Q2: Why did you lift the `notes` state up to `App.jsx` instead of keeping it inside `HomePage.jsx`?**
-  * *Answer:* Because `HomePage`, `AddNotePage`, and `NoteDetailPage` are sibling routes that all need the same `notes` data. Lifting state to their closest common parent (`App.jsx`) gives them a single source of truth.
-* **Q3: What is the difference between `<Link>` and `useNavigate()`?**
-  * *Answer:* `<Link>` is a JSX component used when the user clicks a navigation link. `useNavigate()` is a hook used inside JavaScript functions when we want to redirect *after* an action finishes (like saving a note).
+## 5. Quick Viva Q&A
+* **Q1: What is the difference between `ON DELETE CASCADE` and `ON DELETE RESTRICT` in `orders`?**
+  * *Answer:* `CASCADE` on `user_id` automatically deletes a user's orders if the user is deleted. `RESTRICT` on `product_id` blocks deleting a product that already appears in past orders, protecting order history.
+* **Q2: Why did you use MongoDB for reviews instead of another SQL table?**
+  * *Answer:* Reviews have flexible fields like `tags` and nested `replies`. Storing them as JSON-like documents lets us read a full review with replies in a single query without complex multi-table JOINs.
+* **Q3: What is the difference between `Review.find()` and `Review.findById()`?**
+  * *Answer:* `find()` always returns an **array** of matching documents (even if 0 or 1 match). `findById()` returns a **single document** or `null`.
